@@ -1,6 +1,6 @@
 # Food delivery backend: design
 
-Status: waiting for approval
+Status: approved 2026-12-28
 
 ## Why
 
@@ -10,7 +10,7 @@ The owner of this repo wants to master backend development with NestJS: database
 
 - One realistic backend where every concept is there because a feature needs it.
 - After each phase the app runs, and the owner can explain what was added and why.
-- Everything runs on a laptop until the last phase.
+- Everything runs on a laptop, including the AWS deployment (through Floci). No cloud bill.
 
 ## Non-goals
 
@@ -46,7 +46,7 @@ Public sign-up creates customers, restaurant owners or drivers. Never admins: th
 ```
 pending_payment → paid → accepted → ready → picked_up → delivered
        │            │
-       └→ cancelled ├→ cancelled (customer)
+       └→ cancelled ├→ cancelled (customer, or no answer in 10 minutes)
                     └→ rejected  (restaurant)
 ```
 
@@ -55,6 +55,8 @@ pending_payment → paid → accepted → ready → picked_up → delivered
 - A dish can have a limited quantity. Two customers can't both buy the last one. Cancelled, rejected and expired orders return the quantity.
 - Unpaid orders are cancelled by a background job after 15 minutes. A payment that arrives after that is refunded.
 - Cancelling or rejecting a paid order triggers a refund.
+- If the restaurant doesn't answer a paid order in 10 minutes, it is cancelled and refunded.
+- If no driver claims a ready order in 30 minutes, the admin is alerted; the order isn't cancelled, because the food is cooked.
 - One order has at most one driver, even if two claim it at the same moment. A driver has at most one active order.
 - Money is stored as whole paise (integers), never decimals. Currency is INR.
 
@@ -79,16 +81,52 @@ Each phase gets its own short plan, and ends with a demo and understanding quest
 
 | # | We build | Concepts |
 |---|---|---|
-| 1 | PostgreSQL in Docker; users, restaurants, menus; config | SQL vs NoSQL, relations, migrations, indexes, pagination, environment config |
+| 1 | PostgreSQL in Docker; users, restaurants, menus; config | SQL vs NoSQL, relations, migrations, indexes, pagination, config per environment |
 | 2 | Sign-up, login, roles | Password hashing, JWT, refresh tokens, 401 vs 403, ownership checks, rate limiting |
 | 3 | Orders and status rules | Transactions, race conditions, locking, state machines |
 | 4 | Payments | Webhooks, signatures, idempotency, retries, refunds |
 | 5 | Redis cache, queues, scheduled jobs | Caching and invalidation, background work, failure handling |
 | 6 | Live order status, push, photos | WebSockets, Firebase FCM, file storage |
 | 7 | Production readiness | Logs, monitoring, health checks, graceful shutdown, API docs |
-| 8 | Docker image, CI/CD, AWS | Containers, pipelines, managed database, S3, secrets, cost; when to split into microservices |
+| 8 | Docker image, Terraform, CI/CD, the four environments on Floci | Containers, infrastructure as code, promoting a release, rollback, managed database, secrets, AWS cost; when to split into microservices |
 
 Tests are written in every phase, not left to the end.
+
+## Environments
+
+| Environment | Purpose | Data | Who deploys |
+|---|---|---|---|
+| dev | Building features | Fake seed data, reset any time | Developer, any time |
+| qa | Testing finished features | Fixed test data | After a merge to `main` |
+| stage | Final rehearsal, same setup as prod | Prod-like, never real customer data | After QA passes |
+| prod | Real users | Real data, backed up | Only after manual approval |
+
+Rules:
+
+- **Build once, promote the same image.** The exact image tested in qa and stage goes to prod. Only configuration differs.
+- **Configuration comes from the environment**, and is validated at startup: a missing or invalid value stops the app with a clear message.
+- `APP_ENV` is `dev`, `qa`, `stage` or `prod`. `NODE_ENV` is separate: it is `production` in every deployed environment, because libraries read it to choose their optimised behaviour. Code doesn't branch on the environment name; it reads a specific setting instead.
+- **Nothing is shared** between environments: each has its own database, Redis, bucket and secrets.
+- Secrets live in `.env` for local development and in AWS Secrets Manager (on Floci) when deployed. Only `.env.example` is in git.
+- Database migrations run as their own step before the new version starts, and must work with the old version too, so a rollback is possible.
+
+## Deployment on Floci
+
+[Floci](https://floci.io) is a free, open-source emulator of AWS that runs in Docker on the laptop (port 4566). The AWS CLI and Terraform talk to it as they would to AWS.
+
+It is not hosting. Nothing deployed there is reachable from the internet, and "prod" is a rehearsal, not a live site.
+
+```
+Docker image → ECR → ECS (the app) → RDS (PostgreSQL)
+                                   → ElastiCache (Redis)
+                                   → S3 (photos), Secrets Manager
+```
+
+- One Terraform module, with one small settings file and separate state per environment.
+- Each environment gets its own Floci instance and port, standing in for a separate AWS account. They don't all need to run at once.
+- GitHub Actions can't reach the laptop. The pipeline runs tests, builds the image, and tries a full deployment against a temporary Floci inside the job. Deploying to the laptop's environments is a script using the same Terraform.
+- ECS and RDS on Floci start real containers, which needs access to the Docker socket. That gives Floci full control of Docker on the laptop, so its ports are bound to `127.0.0.1` only and its image version is pinned.
+- An emulator isn't identical to AWS: permissions, networking, performance and cost need real AWS to verify. Phase 8 lists these differences. Before phase 8 is planned, a small trial confirms that Floci runs the ECS, RDS and ElastiCache features we need; if one doesn't work, the plan says what replaces it.
 
 ## Technical choices
 
@@ -99,7 +137,8 @@ These are Claude's calls and can be changed.
 - **Zod** for validation, as already set up.
 - **A small fake payment provider** that runs locally and sends signed webhooks, behind an interface. No account needed, and we can force failures and duplicates. Razorpay or Stripe test mode can replace it later.
 - **Redis + `@nestjs/bullmq`** for queues; Redis also backs the cache.
-- **`@nestjs/storage`** for photos: local disk first, S3 in phase 8.
+- **`@nestjs/storage`** for photos, using S3 on Floci from phase 6.
+- **Terraform** describes the AWS resources, so every environment is built from the same files.
 - **Firebase only for push (FCM).** Login stays in the app, because learning auth is a goal. Firebase Auth and Firestore are compared in phases 1 and 2.
 - **NestJS Observe** for monitoring, already installed.
 - **Tests:** unit tests for rules, end-to-end tests against a real PostgreSQL for transactions and permissions.
@@ -108,9 +147,10 @@ The warm-up code (`notes`, `greet`) was removed before phase 1. The global valid
 
 ## Constraints
 
-- AWS and Firebase need the owner's accounts. Claude asks before creating anything there, states the expected cost first, and gives teardown steps.
+- Firebase needs the owner's account. Claude asks before creating anything there.
+- Real AWS is out of scope unless the owner asks. If so, Claude states the expected cost first, asks before creating anything, and gives teardown steps.
 - Secrets live in `.env`, never in git. `.env.example` lists the names.
 
 ## Left to the builder
 
-Table columns, endpoint paths, token lifetimes, cache durations, and which AWS service runs the container (decided in phase 8 on cost and simplicity).
+Table columns, endpoint paths, token lifetimes, cache durations, and container sizes per environment.
