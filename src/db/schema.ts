@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -80,5 +81,34 @@ export const dishes = pgTable(
   (t) => [
     unique('dishes_restaurant_name_unique').on(t.restaurantId, t.name),
     check('dishes_price_positive', sql`${t.pricePaise} > 0`),
+  ],
+);
+
+/**
+ * One row per refresh token. A login and every token that replaces its first
+ * one form a "family", so a stolen token can end the whole login.
+ */
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    /** SHA-256 of the token, never the token itself. */
+    id: text().primaryKey(),
+    familyId: text('family_id').notNull(),
+    /** Text because @nestjs/authentication treats user ids as text. */
+    userId: text('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    familyExpiresAt: timestamp('family_expires_at', {
+      withTimezone: true,
+    }).notNull(),
+    /** Set once: a used token that comes back means somebody copied it. */
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    revoked: boolean().notNull().default(false),
+    claims: jsonb().$type<Record<string, unknown>>(),
+  },
+  (t) => [
+    index('refresh_tokens_family_id_idx').on(t.familyId),
+    index('refresh_tokens_user_id_idx').on(t.userId),
+    index('refresh_tokens_family_expires_at_idx').on(t.familyExpiresAt),
   ],
 );

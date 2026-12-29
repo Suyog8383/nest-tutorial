@@ -18,5 +18,10 @@ export const loginSchema = z.strictObject({
   password: z.string().min(1).max(128),
 });
 
+export const refreshTokenSchema = z.strictObject({
+  refreshToken: z.string().min(1).max(200),
+});
+
 export type Login = z.infer<typeof loginSchema>;
+export type RefreshToken = z.infer<typeof refreshTokenSchema>;
 export type SignUp = z.infer<typeof signUpSchema>;

@@ -1,6 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { dishes, restaurants, users } from '../../src/db/schema.js';
+import {
+  dishes,
+  refreshTokens,
+  restaurants,
+  users,
+} from '../../src/db/schema.js';
 import type { User } from '../../src/users/user.js';
 import { TEST_DATABASE_URL } from './test-database-url.js';
 
@@ -10,7 +15,7 @@ export function openTestDb() {
 
 export async function resetDb(db: NodePgDatabase): Promise<void> {
   await db.execute(
-    sql`truncate ${dishes}, ${restaurants}, ${users} restart identity`,
+    sql`truncate ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
   );
 }
 

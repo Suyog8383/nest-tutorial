@@ -45,7 +45,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
           key: config.get('JWT_SECRET', { infer: true }),
           ttl: '15m',
         },
-        refreshToken: false,
+        // Each refresh gives a new 14-day token. After 90 days, log in again.
+        refreshToken: { ttl: '14d', absoluteTtl: '90d' },
       }),
     }),
     AuthModule,

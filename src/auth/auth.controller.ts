@@ -6,10 +6,14 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Public, TokenService } from '@nestjs/authentication';
-import type { AccessTokenResult } from '@nestjs/authentication';
+import type { TokenPair } from '@nestjs/authentication';
 import type { User } from '../users/user.js';
-import { loginSchema, signUpSchema } from './auth.schemas.js';
-import type { Login, SignUp } from './auth.schemas.js';
+import {
+  loginSchema,
+  refreshTokenSchema,
+  signUpSchema,
+} from './auth.schemas.js';
+import type { Login, RefreshToken, SignUp } from './auth.schemas.js';
 import { CredentialsService } from './credentials.service.js';
 
 @Public()
@@ -27,12 +31,28 @@ export class AuthController {
 
   @Post('token')
   @HttpCode(200)
-  async login(
-    @Body({ schema: loginSchema }) body: Login,
-  ): Promise<AccessTokenResult> {
+  async login(@Body({ schema: loginSchema }) body: Login): Promise<TokenPair> {
     const user = await this.credentials.verify(body);
     // One message for both mistakes, so nobody learns which emails exist.
     if (!user) throw new UnauthorizedException('Invalid email or password');
     return this.tokens.issue(String(user.id), { method: 'password' });
+  }
+
+  /** Swaps a refresh token for a new pair. Each one works once. */
+  @Post('token/refresh')
+  @HttpCode(200)
+  refresh(
+    @Body({ schema: refreshTokenSchema }) { refreshToken }: RefreshToken,
+  ): Promise<TokenPair> {
+    return this.tokens.refresh(refreshToken);
+  }
+
+  /** Log out. Always 204, so nobody learns whether a token exists. */
+  @Post('token/revoke')
+  @HttpCode(204)
+  async logout(
+    @Body({ schema: refreshTokenSchema }) { refreshToken }: RefreshToken,
+  ): Promise<void> {
+    await this.tokens.revoke(refreshToken);
   }
 }

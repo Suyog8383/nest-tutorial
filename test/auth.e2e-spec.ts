@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { users } from '../src/db/schema.js';
+import { refreshTokens, users } from '../src/db/schema.js';
 import { createTestApp, tokenFor } from './support/app.js';
 import { addUser, openTestDb, resetDb } from './support/db.js';
 import { makeJwt, readJwt } from './support/jwt.js';
@@ -190,6 +190,92 @@ describe('Auth', () => {
       expect(JSON.stringify(payload)).not.toMatch(
         /example\.com|Test User|customer/,
       );
+    });
+  });
+
+  describe('refresh tokens', () => {
+    type Tokens = { accessToken: string; refreshToken: string };
+    const refresh = (refreshToken: string) =>
+      post('/auth/token/refresh', { refreshToken });
+    const logout = (refreshToken: string) =>
+      post('/auth/token/revoke', { refreshToken });
+
+    /** Signs up and logs in over HTTP. */
+    const loggedIn = async (): Promise<Tokens> => {
+      await post('/auth/sign-up', asha).expect(201);
+      const { email, password } = asha;
+      const { body } = await post('/auth/token', { email, password }).expect(
+        200,
+      );
+      return body as Tokens;
+    };
+
+    it('exchanges a refresh token for a new pair that works on /me', async () => {
+      const first = await loggedIn();
+
+      const { body } = await refresh(first.refreshToken).expect(200);
+      const second = body as Tokens;
+
+      expect(second.refreshToken).not.toBe(first.refreshToken);
+      await request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${second.accessToken}`)
+        .expect(200);
+    });
+
+    it('refuses a refresh token used twice, and the newer one after it', async () => {
+      const first = await loggedIn();
+      const { body } = await refresh(first.refreshToken).expect(200);
+
+      await refresh(first.refreshToken).expect(401);
+
+      await refresh((body as Tokens).refreshToken).expect(401);
+    });
+
+    it('lets only one of two refreshes at once succeed', async () => {
+      const { refreshToken } = await loggedIn();
+
+      const answers = await Promise.all([
+        refresh(refreshToken),
+        refresh(refreshToken),
+      ]);
+
+      expect(answers.map((a) => a.status).sort((a, b) => a - b)).toEqual([
+        200, 401,
+      ]);
+      const winner = answers.find((a) => a.status === 200)!.body as Tokens;
+      await refresh(winner.refreshToken).expect(401);
+    });
+
+    it('stops refreshing after logout', async () => {
+      const { refreshToken } = await loggedIn();
+
+      await logout(refreshToken).expect(204);
+
+      await refresh(refreshToken).expect(401);
+    });
+
+    it('answers 204 when logging out with an unknown token', async () => {
+      await logout('unknown').expect(204);
+    });
+
+    it('does not store the token itself', async () => {
+      const { refreshToken } = await loggedIn();
+
+      const rows = await db.select().from(refreshTokens);
+
+      expect(rows).toHaveLength(1);
+      expect(JSON.stringify(rows)).not.toContain(refreshToken);
+    });
+
+    it.each([
+      ['missing', {}],
+      ['a number', { refreshToken: 5 }],
+      ['empty', { refreshToken: '' }],
+      ['sent with an extra field', { refreshToken: 'x', extra: true }],
+    ])('answers 400 for a refreshToken that is %s', async (_, body) => {
+      await post('/auth/token/refresh', body).expect(400);
+      await post('/auth/token/revoke', body).expect(400);
     });
   });
 });
