@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -37,18 +38,27 @@ export const users = pgTable(
   (t) => [check('users_email_lowercase', sql`${t.email} = lower(${t.email})`)],
 );
 
-export const restaurants = pgTable('restaurants', {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  ownerId: integer('owner_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'restrict' }),
-  name: text().notNull(),
-  city: text().notNull(),
-  status: restaurantStatus().notNull().default('pending'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const restaurants = pgTable(
+  'restaurants',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    ownerId: integer('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    name: text().notNull(),
+    city: text().notNull(),
+    status: restaurantStatus().notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // Serves GET /restaurants?city=: approved ones in a city, in id order.
+    index('restaurants_approved_city_idx')
+      .on(sql`lower(${t.city})`, t.id)
+      .where(sql`${t.status} = 'approved'`),
+  ],
+);
 
 export const dishes = pgTable(
   'dishes',

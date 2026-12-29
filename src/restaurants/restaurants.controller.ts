@@ -1,0 +1,17 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import type { Page, RestaurantSummary } from './restaurants.repository.js';
+import { listRestaurantsSchema } from './restaurants.schemas.js';
+import type { ListRestaurants } from './restaurants.schemas.js';
+import { RestaurantsService } from './restaurants.service.js';
+
+@Controller('restaurants')
+export class RestaurantsController {
+  constructor(private readonly restaurants: RestaurantsService) {}
+
+  @Get()
+  list(
+    @Query({ schema: listRestaurantsSchema }) query: ListRestaurants,
+  ): Promise<Page<RestaurantSummary>> {
+    return this.restaurants.list(query);
+  }
+}

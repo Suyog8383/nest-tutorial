@@ -6,6 +6,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
+import { RestaurantsModule } from './restaurants/restaurants.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -34,6 +35,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'demo-nest-project',
     }),
+    RestaurantsModule,
   ],
   providers: [
     // Global pipe: validates every parameter that declares a `schema`.

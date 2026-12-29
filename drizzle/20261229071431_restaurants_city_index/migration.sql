@@ -1,0 +1,1 @@
+CREATE INDEX "restaurants_approved_city_idx" ON "restaurants" (lower("city"),"id") WHERE "status" = 'approved';
