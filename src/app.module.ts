@@ -2,13 +2,15 @@ import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_PIPE } from '@nestjs/core';
+import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AuthModule } from './auth/auth.module.js';
 import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
+import { throttling } from './config/throttling.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -38,6 +40,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'demo-nest-project',
     }),
+    ThrottlerModule.forRoot(throttling),
     // Closes every route that isn't marked @Public().
     AuthenticationModule.forRootAsync({
       inject: [ConfigService],
@@ -57,6 +60,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RestaurantsModule,
   ],
   providers: [
+    // Runs before the login check, so guessed tokens count too.
+    ThrottlerGuard,
+    { provide: APP_GUARD, useExisting: ThrottlerGuard },
     // Global pipe: validates every parameter that declares a `schema`.
     { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
   ],

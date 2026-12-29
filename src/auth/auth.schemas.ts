@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { textSchema } from '../common/text.schema.js';
 
-const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email());
 
 export const signUpSchema = z.strictObject({
   email: emailSchema,

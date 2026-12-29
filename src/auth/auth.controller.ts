@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { Public, TokenService } from '@nestjs/authentication';
 import type { TokenPair } from '@nestjs/authentication';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { loginLimits, signUpLimits } from '../config/throttling.js';
 import type { User } from '../users/user.js';
 import {
   loginSchema,
@@ -24,11 +26,15 @@ export class AuthController {
     private readonly tokens: TokenService,
   ) {}
 
+  // Every sign-up names a new email, so only the limit per IP address helps.
+  @SkipThrottle({ account: true })
+  @Throttle(signUpLimits)
   @Post('sign-up')
   signUp(@Body({ schema: signUpSchema }) body: SignUp): Promise<User> {
     return this.credentials.signUp(body);
   }
 
+  @Throttle(loginLimits)
   @Post('token')
   @HttpCode(200)
   async login(@Body({ schema: loginSchema }) body: Login): Promise<TokenPair> {
