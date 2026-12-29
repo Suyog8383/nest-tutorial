@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    ports:
+      # Only this machine can connect. 5433, because 5432 is often taken.
+      - '127.0.0.1:5433:5432'
+    environment:
+      # Local development only. Deployed environments use generated secrets.
+      POSTGRES_USER: food
+      POSTGRES_PASSWORD: food
+      POSTGRES_DB: food_delivery
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, when the volume is empty.
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U food -d food_delivery']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

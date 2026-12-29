@@ -1,11 +1,32 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
+import { DrizzleModule } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { envSchema } from './config/env.js';
+import type { Env } from './config/env.js';
+import { RestaurantsModule } from './restaurants/restaurants.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
+    // Settings come from real environment variables. Locally, the npm scripts
+    // load .env into them with --env-file.
+    ConfigModule.forRoot({
+      isGlobal: true,
+      ignoreEnvFile: true,
+      validationSchema: envSchema,
+    }),
+    // Migrations are a separate step (npm run db:migrate), never run at startup.
+    DrizzleModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        drizzle,
+        connection: config.get('DATABASE_URL', { infer: true }),
+      }),
+    }),
     // Distributed tracing, auto-correlated logs, request/job metrics, error
     // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
     // then run `npx @nestjs/observe link` to write your key pair into .env.
@@ -14,6 +35,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'demo-nest-project',
     }),
+    RestaurantsModule,
   ],
   providers: [
     // Global pipe: validates every parameter that declares a `schema`.
