@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { envSchema } from '../config/env.js';
 import type { User } from '../users/user.js';
-import { dishes, restaurants, users } from './schema.js';
+import { dishes, refreshTokens, restaurants, users } from './schema.js';
 import { assertLocalDatabase } from './seed-guard.js';
 
 /** For every example account. Safe only because the seed refuses remote databases. */
@@ -41,7 +41,7 @@ async function seed(databaseUrl: string): Promise<void> {
   try {
     await db.transaction(async (tx) => {
       await tx.execute(
-        sql`truncate ${dishes}, ${restaurants}, ${users} restart identity`,
+        sql`truncate ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
       );
 
       const [, owner1, owner2] = await tx
