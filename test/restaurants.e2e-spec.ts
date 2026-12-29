@@ -44,8 +44,10 @@ describe('Restaurants', () => {
 
     it('pages through 5 restaurants with limit=2 without gaps or repeats', async () => {
       const expected: number[] = [];
-      for (let i = 0; i < 5; i++) {
-        expected.push(await addRestaurant(db, { ownerId }));
+      // Cities in reverse order: the city index returns ids backwards, so only
+      // an explicit ORDER BY id gives the right pages.
+      for (const city of ['Thane', 'Surat', 'Pune', 'Nashik', 'Mumbai']) {
+        expected.push(await addRestaurant(db, { ownerId, city }));
       }
 
       const sizes: number[] = [];
@@ -103,6 +105,7 @@ describe('Restaurants', () => {
       'after=abc',
       'after=0',
       'city=',
+      'city=%00',
       'city=a&city=b',
     ])('answers 400 for ?%s', async (query) => {
       await get(`/restaurants?${query}`).expect(400);
