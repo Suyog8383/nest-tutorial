@@ -11,7 +11,7 @@ import type {
   OwnedRestaurant,
   Page,
   RestaurantSummary,
-} from './restaurants.repository.js';
+} from './restaurants.responses.js';
 import type {
   CreateDish,
   CreateRestaurant,

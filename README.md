@@ -35,7 +35,9 @@ The seed creates these accounts, all with the password `local-dev-password`. It 
 
 ## Try it
 
-Log in as an owner:
+**In the browser:** open <http://localhost:3000/docs>. Call `POST /auth/token` with an example account, copy the `accessToken`, and paste it under **Authorize**. The page exists only when `API_DOCS=true` is in `.env`.
+
+**In the terminal:** log in as an owner:
 
 ```bash
 curl localhost:3000/auth/token \

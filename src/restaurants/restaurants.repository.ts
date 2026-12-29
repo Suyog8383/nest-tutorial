@@ -5,6 +5,13 @@ import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { dishes, restaurants } from '../db/schema.js';
 import type {
+  Dish,
+  Menu,
+  OwnedRestaurant,
+  Page,
+  RestaurantSummary,
+} from './restaurants.responses.js';
+import type {
   CreateDish,
   CreateRestaurant,
   ListRestaurants,
@@ -13,25 +20,6 @@ import type {
   UpdateDish,
   UpdateRestaurant,
 } from './restaurants.schemas.js';
-
-/** What customers may see. The owner and status stay internal. */
-export type RestaurantSummary = { id: number; name: string; city: string };
-
-/** What the owner sees of their own restaurant. */
-export type OwnedRestaurant = RestaurantSummary & {
-  status: 'pending' | 'approved';
-};
-
-export type Dish = {
-  id: number;
-  name: string;
-  pricePaise: number;
-  isAvailable: boolean;
-};
-
-export type Page<T> = { items: T[]; nextCursor: number | null };
-
-export type Menu = { restaurant: RestaurantSummary; dishes: Dish[] };
 
 const summaryColumns = {
   id: restaurants.id,

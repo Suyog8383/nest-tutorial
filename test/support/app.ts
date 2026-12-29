@@ -8,10 +8,15 @@ import { AppModule } from '../../src/app.module.js';
 /**
  * The real app, connected to the test database. Close it after the tests.
  * Rate limits are off unless `throttle` is true, so other tests don't hit them.
+ * `beforeInit` is for setup that has to happen before the app starts.
  */
 export async function createTestApp({
   throttle = false,
-}: { throttle?: boolean } = {}): Promise<INestApplication<App>> {
+  beforeInit,
+}: {
+  throttle?: boolean;
+  beforeInit?: (app: INestApplication) => void;
+} = {}): Promise<INestApplication<App>> {
   const builder = Test.createTestingModule({
     imports: [AppModule],
   })
@@ -25,6 +30,7 @@ export async function createTestApp({
   }
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
+  beforeInit?.(app);
   await app.init();
   return app;
 }

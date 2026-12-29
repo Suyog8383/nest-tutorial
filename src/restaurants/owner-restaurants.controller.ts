@@ -11,14 +11,26 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
 import type { User } from '../users/user.js';
 import { RestaurantPolicy } from './restaurant.policy.js';
+import {
+  dishSchema,
+  menuSchema,
+  ownedRestaurantSchema,
+  pageOf,
+} from './restaurants.responses.js';
 import type {
   Dish,
   Menu,
   OwnedRestaurant,
   Page,
-} from './restaurants.repository.js';
+} from './restaurants.responses.js';
 import {
   createDishSchema,
   createRestaurantSchema,
@@ -37,11 +49,13 @@ import type {
 import { RestaurantsService } from './restaurants.service.js';
 
 /** What a restaurant owner may do with their own restaurants. */
+@ApiBearerAuth()
 @Can(RestaurantPolicy, 'manageOwn')
 @Controller()
 export class OwnerRestaurantsController {
   constructor(private readonly restaurants: RestaurantsService) {}
 
+  @ApiOkResponse({ standardSchema: pageOf(ownedRestaurantSchema) })
   @Get('me/restaurants')
   list(
     @CurrentUser() user: User,
@@ -50,6 +64,7 @@ export class OwnerRestaurantsController {
     return this.restaurants.listOwned(user.id, query);
   }
 
+  @ApiOkResponse({ standardSchema: menuSchema })
   @Get('me/restaurants/:id/menu')
   menu(
     @CurrentUser() user: User,
@@ -58,6 +73,7 @@ export class OwnerRestaurantsController {
     return this.restaurants.ownedMenu(user.id, id);
   }
 
+  @ApiCreatedResponse({ standardSchema: ownedRestaurantSchema })
   @Post('restaurants')
   create(
     @CurrentUser() user: User,
@@ -66,6 +82,7 @@ export class OwnerRestaurantsController {
     return this.restaurants.create(user.id, body);
   }
 
+  @ApiOkResponse({ standardSchema: ownedRestaurantSchema })
   @Patch('restaurants/:id')
   update(
     @CurrentUser() user: User,
@@ -75,6 +92,7 @@ export class OwnerRestaurantsController {
     return this.restaurants.update(user.id, id, body);
   }
 
+  @ApiCreatedResponse({ standardSchema: dishSchema })
   @Post('restaurants/:id/dishes')
   addDish(
     @CurrentUser() user: User,
@@ -84,6 +102,7 @@ export class OwnerRestaurantsController {
     return this.restaurants.addDish(user.id, id, body);
   }
 
+  @ApiOkResponse({ standardSchema: dishSchema })
   @Patch('restaurants/:id/dishes/:dishId')
   updateDish(
     @CurrentUser() user: User,
@@ -94,6 +113,7 @@ export class OwnerRestaurantsController {
     return this.restaurants.updateDish(user.id, id, dishId, body);
   }
 
+  @ApiNoContentResponse()
   @Delete('restaurants/:id/dishes/:dishId')
   @HttpCode(204)
   deleteDish(

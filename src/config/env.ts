@@ -10,6 +10,11 @@ export const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   /** Signs the login tokens. Whoever knows it can log in as anyone. */
   JWT_SECRET: z.string().min(32),
+  /** Shows the API docs on /docs, to anyone who can reach the app. */
+  API_DOCS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

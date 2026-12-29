@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module.js';
+import { setupApiDocs } from './config/api-docs.js';
 import type { Env } from './config/env.js';
 
 async function bootstrap() {
@@ -8,6 +9,7 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
   const config = app.get<ConfigService<Env, true>>(ConfigService);
+  if (config.get('API_DOCS', { infer: true })) setupApiDocs(app);
   await app.listen(config.get('PORT', { infer: true }));
 }
 await bootstrap();
