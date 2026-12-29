@@ -1,6 +1,10 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import type { Page, RestaurantSummary } from './restaurants.repository.js';
-import { listRestaurantsSchema } from './restaurants.schemas.js';
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import type {
+  Menu,
+  Page,
+  RestaurantSummary,
+} from './restaurants.repository.js';
+import { idSchema, listRestaurantsSchema } from './restaurants.schemas.js';
 import type { ListRestaurants } from './restaurants.schemas.js';
 import { RestaurantsService } from './restaurants.service.js';
 
@@ -13,5 +17,10 @@ export class RestaurantsController {
     @Query({ schema: listRestaurantsSchema }) query: ListRestaurants,
   ): Promise<Page<RestaurantSummary>> {
     return this.restaurants.list(query);
+  }
+
+  @Get(':id/menu')
+  menu(@Param('id', { schema: idSchema }) id: number): Promise<Menu> {
+    return this.restaurants.menu(id);
   }
 }

@@ -2,7 +2,13 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { addOwner, addRestaurant, openTestDb, resetDb } from './support/db.js';
+import {
+  addDish,
+  addOwner,
+  addRestaurant,
+  openTestDb,
+  resetDb,
+} from './support/db.js';
 
 describe('Restaurants', () => {
   const db = openTestDb();
@@ -101,5 +107,75 @@ describe('Restaurants', () => {
     ])('answers 400 for ?%s', async (query) => {
       await get(`/restaurants?${query}`).expect(400);
     });
+  });
+
+  describe('GET /restaurants/:id/menu', () => {
+    it('returns the restaurant and its dishes ordered by name', async () => {
+      const id = await addRestaurant(db, { ownerId, name: 'Open Kitchen' });
+      const thali = await addDish(db, {
+        restaurantId: id,
+        name: 'Thali',
+        pricePaise: 18000,
+        isAvailable: false,
+      });
+      const biryani = await addDish(db, {
+        restaurantId: id,
+        name: 'Biryani',
+        pricePaise: 24900,
+      });
+
+      const { body } = await get(`/restaurants/${id}/menu`).expect(200);
+
+      expect(body).toEqual({
+        restaurant: { id, name: 'Open Kitchen', city: 'Pune' },
+        dishes: [
+          {
+            id: biryani,
+            name: 'Biryani',
+            pricePaise: 24900,
+            isAvailable: true,
+          },
+          { id: thali, name: 'Thali', pricePaise: 18000, isAvailable: false },
+        ],
+      });
+    });
+
+    it('does not include dishes of another restaurant', async () => {
+      const id = await addRestaurant(db, { ownerId });
+      const otherId = await addRestaurant(db, { ownerId });
+      const dishId = await addDish(db, { restaurantId: id });
+      await addDish(db, { restaurantId: otherId, name: 'Dosa' });
+
+      const { body } = await get(`/restaurants/${id}/menu`).expect(200);
+
+      const { dishes } = body as { dishes: { id: number }[] };
+      expect(dishes.map((dish) => dish.id)).toEqual([dishId]);
+    });
+
+    it('returns an empty list for a restaurant without dishes', async () => {
+      const id = await addRestaurant(db, { ownerId });
+
+      const { body } = await get(`/restaurants/${id}/menu`).expect(200);
+
+      expect(body).toMatchObject({ restaurant: { id }, dishes: [] });
+    });
+
+    it('answers the same 404 for a pending and a missing restaurant', async () => {
+      const id = await addRestaurant(db, { ownerId, status: 'pending' });
+      await addDish(db, { restaurantId: id });
+
+      const pending = await get(`/restaurants/${id}/menu`).expect(404);
+      const missing = await get('/restaurants/999999/menu').expect(404);
+
+      expect(pending.body).toMatchObject({ message: 'Restaurant not found' });
+      expect(pending.body).toEqual(missing.body);
+    });
+
+    it.each(['abc', '0', '-1', '1.5', '99999999999'])(
+      'answers 400 for id %s',
+      async (id) => {
+        await get(`/restaurants/${id}/menu`).expect(400);
+      },
+    );
   });
 });
