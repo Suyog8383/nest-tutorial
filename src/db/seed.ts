@@ -1,0 +1,82 @@
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { envSchema } from '../config/env.js';
+import { dishes, restaurants, users } from './schema.js';
+
+const MENU = [
+  { name: 'Butter Naan', pricePaise: 4500 },
+  { name: 'Masala Dosa', pricePaise: 9900 },
+  { name: 'Paneer Tikka', pricePaise: 22900 },
+  { name: 'Veg Biryani', pricePaise: 24900 },
+  { name: 'Mango Kulfi', pricePaise: 8000, isAvailable: false },
+];
+
+/** Deletes everything, then adds the same example data every time. */
+async function seed(databaseUrl: string): Promise<void> {
+  const db = drizzle(databaseUrl);
+  try {
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`truncate ${dishes}, ${restaurants}, ${users} restart identity`,
+      );
+
+      const [, owner1, owner2] = await tx
+        .insert(users)
+        .values([
+          { email: 'admin@example.com', name: 'Asha Admin', role: 'admin' },
+          {
+            email: 'owner1@example.com',
+            name: 'Omkar Owner',
+            role: 'restaurant_owner',
+          },
+          {
+            email: 'owner2@example.com',
+            name: 'Omana Owner',
+            role: 'restaurant_owner',
+          },
+          {
+            email: 'customer@example.com',
+            name: 'Chitra Customer',
+            role: 'customer',
+          },
+          { email: 'driver@example.com', name: 'Dev Driver', role: 'driver' },
+        ])
+        .returning({ id: users.id });
+
+      const approved = (city: string, count: number, ownerId: number) =>
+        Array.from({ length: count }, (_, i) => ({
+          ownerId,
+          city,
+          name: `${city} Kitchen ${i + 1}`,
+          status: 'approved' as const,
+        }));
+
+      const added = await tx
+        .insert(restaurants)
+        .values([
+          ...approved('Pune', 15, owner1.id),
+          ...approved('Mumbai', 10, owner2.id),
+          { ownerId: owner1.id, city: 'Pune', name: 'Pune Pending Kitchen' },
+        ])
+        .returning({ id: restaurants.id });
+
+      await tx
+        .insert(dishes)
+        .values(
+          added.flatMap(({ id }) =>
+            MENU.map((dish) => ({ ...dish, restaurantId: id })),
+          ),
+        );
+    });
+  } finally {
+    await db.$client.end();
+  }
+}
+
+if (process.env.ALLOW_DB_RESET !== 'true') {
+  console.error('Refusing to delete data: ALLOW_DB_RESET is not "true".');
+  process.exitCode = 1;
+} else {
+  await seed(envSchema.parse(process.env).DATABASE_URL);
+  console.log('Seeded example data.');
+}

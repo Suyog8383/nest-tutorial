@@ -1,8 +1,11 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
+import { DrizzleModule } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { envSchema } from './config/env.js';
+import type { Env } from './config/env.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -14,6 +17,14 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       isGlobal: true,
       ignoreEnvFile: true,
       validationSchema: envSchema,
+    }),
+    // Migrations are a separate step (npm run db:migrate), never run at startup.
+    DrizzleModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        drizzle,
+        connection: config.get('DATABASE_URL', { infer: true }),
+      }),
     }),
     // Distributed tracing, auto-correlated logs, request/job metrics, error
     // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
