@@ -78,7 +78,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `GET /restaurants/:id/menu` | anyone | The menu of an approved restaurant |
 | `GET /me/restaurants`, `GET /me/restaurants/:id/menu` | owner | Your restaurants, pending ones included |
 | `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
-| `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable` |
+| `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable`, `quantity` (left out or `null`: no limit) |
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
@@ -127,7 +127,7 @@ curl 'localhost:3000/restaurants/1/menu'
 {
   "restaurant": { "id": 1, "name": "Pune Kitchen 1", "city": "Pune" },
   "dishes": [
-    { "id": 1, "name": "Butter Naan", "pricePaise": 4500, "isAvailable": true }
+    { "id": 1, "name": "Butter Naan", "pricePaise": 4500, "isAvailable": true, "quantity": null }
   ]
 }
 ```

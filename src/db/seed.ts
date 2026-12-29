@@ -29,8 +29,8 @@ const MENU = [
   { name: 'Butter Naan', pricePaise: 4500 },
   { name: 'Masala Dosa', pricePaise: 9900 },
   { name: 'Paneer Tikka', pricePaise: 22900 },
-  { name: 'Veg Biryani', pricePaise: 24900 },
-  { name: 'Mango Kulfi', pricePaise: 8000, isAvailable: false },
+  { name: 'Veg Biryani', pricePaise: 24900, quantity: 20 },
+  { name: 'Mango Kulfi', pricePaise: 8000, quantity: 0 },
 ];
 
 /** Deletes everything, then adds the same example data every time. */

@@ -74,6 +74,7 @@ export async function addDish(
     name?: string;
     pricePaise?: number;
     isAvailable?: boolean;
+    quantity?: number | null;
   },
 ): Promise<number> {
   const [row] = await db

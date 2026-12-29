@@ -1,10 +1,12 @@
 import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
+import { idSchema, pageOf } from '../common/page.js';
+import type { Page } from '../common/page.js';
 import { RestaurantPolicy } from './restaurant.policy.js';
 import { ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
-import { ownedRestaurantSchema, pageOf } from './restaurants.responses.js';
-import type { OwnedRestaurant, Page } from './restaurants.responses.js';
-import { idSchema, reviewListSchema } from './restaurants.schemas.js';
+import { ownedRestaurantSchema } from './restaurants.responses.js';
+import type { OwnedRestaurant } from './restaurants.responses.js';
+import { reviewListSchema } from './restaurants.schemas.js';
 import type { ReviewList } from './restaurants.schemas.js';
 import { RestaurantsService } from './restaurants.service.js';
 

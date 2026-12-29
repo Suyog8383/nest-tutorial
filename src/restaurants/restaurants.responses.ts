@@ -19,6 +19,8 @@ export const dishSchema = z.object({
   /** Whole paise. */
   pricePaise: z.int().positive().meta({ example: 24900 }),
   isAvailable: z.boolean(),
+  /** How many are left. Null means no limit. */
+  quantity: z.int().min(0).nullable(),
 });
 
 export const menuSchema = z.object({
@@ -26,12 +28,7 @@ export const menuSchema = z.object({
   dishes: z.array(dishSchema),
 });
 
-/** One page of a list. `nextCursor` is null on the last page. */
-export const pageOf = <T extends z.ZodType>(item: T) =>
-  z.object({ items: z.array(item), nextCursor: z.int().positive().nullable() });
-
 export type RestaurantSummary = z.infer<typeof restaurantSummarySchema>;
 export type OwnedRestaurant = z.infer<typeof ownedRestaurantSchema>;
 export type Dish = z.infer<typeof dishSchema>;
 export type Menu = z.infer<typeof menuSchema>;
-export type Page<T> = { items: T[]; nextCursor: number | null };

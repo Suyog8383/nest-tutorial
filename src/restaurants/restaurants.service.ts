@@ -3,20 +3,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Page, PageQuery } from '../common/page.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import type {
   Dish,
   Menu,
   OwnedRestaurant,
-  Page,
   RestaurantSummary,
 } from './restaurants.responses.js';
 import type {
   CreateDish,
   CreateRestaurant,
   ListRestaurants,
-  PageQuery,
   ReviewList,
   UpdateDish,
   UpdateRestaurant,

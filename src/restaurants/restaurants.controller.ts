@@ -1,13 +1,14 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { ApiOkResponse } from '@nestjs/swagger';
+import { idSchema, pageOf } from '../common/page.js';
+import type { Page } from '../common/page.js';
 import {
   menuSchema,
-  pageOf,
   restaurantSummarySchema,
 } from './restaurants.responses.js';
-import type { Menu, Page, RestaurantSummary } from './restaurants.responses.js';
-import { idSchema, listRestaurantsSchema } from './restaurants.schemas.js';
+import type { Menu, RestaurantSummary } from './restaurants.responses.js';
+import { listRestaurantsSchema } from './restaurants.schemas.js';
 import type { ListRestaurants } from './restaurants.schemas.js';
 import { RestaurantsService } from './restaurants.service.js';
 

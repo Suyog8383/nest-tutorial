@@ -3,19 +3,19 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { toPage } from '../common/page.js';
+import type { Page, PageQuery } from '../common/page.js';
 import { dishes, restaurants } from '../db/schema.js';
 import type {
   Dish,
   Menu,
   OwnedRestaurant,
-  Page,
   RestaurantSummary,
 } from './restaurants.responses.js';
 import type {
   CreateDish,
   CreateRestaurant,
   ListRestaurants,
-  PageQuery,
   ReviewList,
   UpdateDish,
   UpdateRestaurant,
@@ -34,6 +34,7 @@ const dishColumns = {
   name: dishes.name,
   pricePaise: dishes.pricePaise,
   isAvailable: dishes.isAvailable,
+  quantity: dishes.quantity,
 };
 
 @Injectable()
@@ -218,10 +219,3 @@ export class RestaurantsRepository {
 /** The restaurant has this id and belongs to this user. */
 const owned = (ownerId: number, id: number) =>
   and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId));
-
-/** Takes one row more than `limit`: that row tells us there is a next page. */
-function toPage<T extends { id: number }>(rows: T[], limit: number): Page<T> {
-  const items = rows.slice(0, limit);
-  const hasMore = rows.length > limit;
-  return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
-}

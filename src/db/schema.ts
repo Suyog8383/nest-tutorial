@@ -76,6 +76,8 @@ export const dishes = pgTable(
     /** Whole paise: 24900 is ₹249.00. */
     pricePaise: integer('price_paise').notNull(),
     isAvailable: boolean('is_available').notNull().default(true),
+    /** How many are left. Null means no limit. */
+    quantity: integer(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -83,6 +85,7 @@ export const dishes = pgTable(
   (t) => [
     unique('dishes_restaurant_name_unique').on(t.restaurantId, t.name),
     check('dishes_price_positive', sql`${t.pricePaise} > 0`),
+    check('dishes_quantity_not_negative', sql`${t.quantity} >= 0`),
   ],
 );
 

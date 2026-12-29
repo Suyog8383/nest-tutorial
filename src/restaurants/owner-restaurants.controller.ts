@@ -17,32 +17,25 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { idSchema, pageOf, pageSchema } from '../common/page.js';
+import type { Page, PageQuery } from '../common/page.js';
 import type { User } from '../users/user.js';
 import { RestaurantPolicy } from './restaurant.policy.js';
 import {
   dishSchema,
   menuSchema,
   ownedRestaurantSchema,
-  pageOf,
 } from './restaurants.responses.js';
-import type {
-  Dish,
-  Menu,
-  OwnedRestaurant,
-  Page,
-} from './restaurants.responses.js';
+import type { Dish, Menu, OwnedRestaurant } from './restaurants.responses.js';
 import {
   createDishSchema,
   createRestaurantSchema,
-  idSchema,
-  pageSchema,
   updateDishSchema,
   updateRestaurantSchema,
 } from './restaurants.schemas.js';
 import type {
   CreateDish,
   CreateRestaurant,
-  PageQuery,
   UpdateDish,
   UpdateRestaurant,
 } from './restaurants.schemas.js';

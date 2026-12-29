@@ -127,7 +127,7 @@ describe('Owner restaurants', () => {
       `/restaurants/${id}/dishes`,
       newDish,
     ).expect(201);
-    const dish = { id: 1, ...newDish, isAvailable: true };
+    const dish = { id: 1, ...newDish, isAvailable: true, quantity: null };
     expect(created.body).toEqual(dish);
     expect(await menu()).toEqual([dish]);
 
@@ -139,6 +139,25 @@ describe('Owner restaurants', () => {
 
     await send('delete', `/restaurants/${id}/dishes/1`).expect(204);
     expect(await menu()).toEqual([]);
+  });
+
+  it('limits a quantity, changes it, and removes the limit with null', async () => {
+    const id = await addRestaurant(db, { ownerId });
+    const { body } = await send('post', `/restaurants/${id}/dishes`, {
+      ...newDish,
+      quantity: 5,
+    }).expect(201);
+    expect(body).toMatchObject({ quantity: 5 });
+
+    const { id: dishId } = body as { id: number };
+    for (const quantity of [0, 10_000, null]) {
+      const changed = await send(
+        'patch',
+        `/restaurants/${id}/dishes/${dishId}`,
+        { quantity },
+      ).expect(200);
+      expect(changed.body).toMatchObject({ quantity });
+    }
   });
 
   it('answers 409 for two dishes with one name', async () => {
@@ -260,6 +279,10 @@ describe('Owner restaurants', () => {
     ['price 1.5', { ...newDish, pricePaise: 1.5 }],
     ['price "100"', { ...newDish, pricePaise: '100' }],
     ['a price over the maximum', { ...newDish, pricePaise: 10_000_001 }],
+    ['quantity -1', { ...newDish, quantity: -1 }],
+    ['quantity 1.5', { ...newDish, quantity: 1.5 }],
+    ['quantity 10001', { ...newDish, quantity: 10_001 }],
+    ['quantity "5"', { ...newDish, quantity: '5' }],
     ['a null name', { ...newDish, name: null }],
     ['a restaurantId', { ...newDish, restaurantId: 1 }],
     ['an empty body', {}],
