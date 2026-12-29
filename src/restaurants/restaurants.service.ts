@@ -1,11 +1,27 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { isUniqueViolation } from '../db/unique-violation.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import type {
+  Dish,
   Menu,
+  OwnedRestaurant,
   Page,
   RestaurantSummary,
 } from './restaurants.repository.js';
-import type { ListRestaurants } from './restaurants.schemas.js';
+import type {
+  CreateDish,
+  CreateRestaurant,
+  ListRestaurants,
+  PageQuery,
+  UpdateDish,
+  UpdateRestaurant,
+} from './restaurants.schemas.js';
+
+const DISH_NAME_TAKEN = 'This restaurant already has a dish with that name';
 
 @Injectable()
 export class RestaurantsService {
@@ -16,9 +32,88 @@ export class RestaurantsService {
   }
 
   async menu(id: number): Promise<Menu> {
-    const menu = await this.restaurants.findApprovedMenu(id);
     // Same answer for pending and missing, so nobody learns a pending one exists.
-    if (!menu) throw new NotFoundException('Restaurant not found');
-    return menu;
+    return found(await this.restaurants.findApprovedMenu(id), 'Restaurant');
   }
+
+  listOwned(ownerId: number, query: PageQuery): Promise<Page<OwnedRestaurant>> {
+    return this.restaurants.listOwned(ownerId, query);
+  }
+
+  async ownedMenu(ownerId: number, id: number): Promise<Menu> {
+    return found(
+      await this.restaurants.findOwnedMenu(ownerId, id),
+      'Restaurant',
+    );
+  }
+
+  create(ownerId: number, values: CreateRestaurant): Promise<OwnedRestaurant> {
+    return this.restaurants.create(ownerId, values);
+  }
+
+  async update(
+    ownerId: number,
+    id: number,
+    changes: UpdateRestaurant,
+  ): Promise<OwnedRestaurant> {
+    return found(
+      await this.restaurants.update(ownerId, id, changes),
+      'Restaurant',
+    );
+  }
+
+  async addDish(
+    ownerId: number,
+    restaurantId: number,
+    values: CreateDish,
+  ): Promise<Dish> {
+    if (!(await this.restaurants.isOwned(ownerId, restaurantId))) {
+      throw new NotFoundException('Restaurant not found');
+    }
+    const dish = await this.restaurants.addDish(restaurantId, values);
+    if (!dish) throw new ConflictException(DISH_NAME_TAKEN);
+    return dish;
+  }
+
+  async updateDish(
+    ownerId: number,
+    restaurantId: number,
+    dishId: number,
+    changes: UpdateDish,
+  ): Promise<Dish> {
+    try {
+      return found(
+        await this.restaurants.updateDish(
+          ownerId,
+          restaurantId,
+          dishId,
+          changes,
+        ),
+        'Dish',
+      );
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ConflictException(DISH_NAME_TAKEN);
+      throw error;
+    }
+  }
+
+  async deleteDish(
+    ownerId: number,
+    restaurantId: number,
+    dishId: number,
+  ): Promise<void> {
+    const isDeleted = await this.restaurants.deleteDish(
+      ownerId,
+      restaurantId,
+      dishId,
+    );
+    if (!isDeleted) throw new NotFoundException('Dish not found');
+  }
+}
+
+/** The value, or a 404 that doesn't say whether it is missing or not yours. */
+function found<T>(value: T | null, what: string): T {
+  if (value === null) throw new NotFoundException(`${what} not found`);
+  return value;
 }

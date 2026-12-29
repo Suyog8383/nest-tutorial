@@ -56,6 +56,8 @@ export const restaurants = pgTable(
       .defaultNow(),
   },
   (t) => [
+    // Serves GET /me/restaurants: one owner's, in id order.
+    index('restaurants_owner_id_idx').on(t.ownerId, t.id),
     // Serves GET /restaurants?city=: approved ones in a city, in id order.
     index('restaurants_approved_city_idx')
       .on(sql`lower(${t.city})`, t.id)

@@ -1,0 +1,1 @@
+CREATE INDEX "restaurants_owner_id_idx" ON "restaurants" ("owner_id","id");

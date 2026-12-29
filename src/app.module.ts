@@ -1,5 +1,6 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
 import { DrizzleModule } from '@nestjs/drizzle';
@@ -49,6 +50,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         refreshToken: { ttl: '14d', absoluteTtl: '90d' },
       }),
     }),
+    // After authentication, which finds the user. It refuses every route that
+    // doesn't say who may use it, so a forgotten check is closed, not open.
+    AuthorizationModule.forRoot(),
     AuthModule,
     RestaurantsModule,
   ],
