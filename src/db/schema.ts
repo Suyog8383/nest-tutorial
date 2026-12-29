@@ -30,6 +30,8 @@ export const users = pgTable(
     email: text().notNull().unique(),
     name: text().notNull(),
     role: userRole().notNull(),
+    /** Null means this account can't log in with a password. */
+    passwordHash: text('password_hash'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

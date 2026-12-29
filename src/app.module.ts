@@ -1,9 +1,11 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { AuthenticationModule } from '@nestjs/authentication';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { AuthModule } from './auth/auth.module.js';
 import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
@@ -35,6 +37,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'demo-nest-project',
     }),
+    // Closes every route that isn't marked @Public().
+    AuthenticationModule.forRoot({}),
+    AuthModule,
     RestaurantsModule,
   ],
   providers: [
