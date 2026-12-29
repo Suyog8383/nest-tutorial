@@ -1,0 +1,64 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "540048e1-4e7b-47e2-86ff-da3b970416c8",
+  "prevIds": [
+    "0c05d1db-0fce-401f-8f69-45c17e35ba7f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "restaurants",
+        "restaurants_owner_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.restaurants_owner_id_idx",
+        "n|idx|public.restaurants_owner_id_idx",
+        "e|idx|public.restaurants_owner_id_idx",
+        "n|rel|public.restaurants_owner_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.restaurants",
+        "n|sch|public",
+        "n|col|public.restaurants.owner_id",
+        "n|col|public.restaurants.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "restaurants",
+        "name": "restaurants_owner_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "owner_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

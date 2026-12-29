@@ -1,6 +1,12 @@
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { dishes, restaurants, users } from '../../src/db/schema.js';
+import {
+  dishes,
+  refreshTokens,
+  restaurants,
+  users,
+} from '../../src/db/schema.js';
+import type { User } from '../../src/users/user.js';
 import { TEST_DATABASE_URL } from './test-database-url.js';
 
 export function openTestDb() {
@@ -9,7 +15,7 @@ export function openTestDb() {
 
 export async function resetDb(db: NodePgDatabase): Promise<void> {
   await db.execute(
-    sql`truncate ${dishes}, ${restaurants}, ${users} restart identity`,
+    sql`truncate ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
   );
 }
 
@@ -20,6 +26,22 @@ export async function addOwner(
   const [row] = await db
     .insert(users)
     .values({ email, name: 'Test Owner', role: 'restaurant_owner' })
+    .returning({ id: users.id });
+  return row.id;
+}
+
+export async function addUser(
+  db: NodePgDatabase,
+  values: { email?: string; role?: User['role'] } = {},
+): Promise<number> {
+  const [row] = await db
+    .insert(users)
+    .values({
+      email: 'user@example.com',
+      name: 'Test User',
+      role: 'customer',
+      ...values,
+    })
     .returning({ id: users.id });
   return row.id;
 }

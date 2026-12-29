@@ -1,0 +1,106 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
+import type { User } from '../users/user.js';
+import { RestaurantPolicy } from './restaurant.policy.js';
+import type {
+  Dish,
+  Menu,
+  OwnedRestaurant,
+  Page,
+} from './restaurants.repository.js';
+import {
+  createDishSchema,
+  createRestaurantSchema,
+  idSchema,
+  pageSchema,
+  updateDishSchema,
+  updateRestaurantSchema,
+} from './restaurants.schemas.js';
+import type {
+  CreateDish,
+  CreateRestaurant,
+  PageQuery,
+  UpdateDish,
+  UpdateRestaurant,
+} from './restaurants.schemas.js';
+import { RestaurantsService } from './restaurants.service.js';
+
+/** What a restaurant owner may do with their own restaurants. */
+@Can(RestaurantPolicy, 'manageOwn')
+@Controller()
+export class OwnerRestaurantsController {
+  constructor(private readonly restaurants: RestaurantsService) {}
+
+  @Get('me/restaurants')
+  list(
+    @CurrentUser() user: User,
+    @Query({ schema: pageSchema }) query: PageQuery,
+  ): Promise<Page<OwnedRestaurant>> {
+    return this.restaurants.listOwned(user.id, query);
+  }
+
+  @Get('me/restaurants/:id/menu')
+  menu(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+  ): Promise<Menu> {
+    return this.restaurants.ownedMenu(user.id, id);
+  }
+
+  @Post('restaurants')
+  create(
+    @CurrentUser() user: User,
+    @Body({ schema: createRestaurantSchema }) body: CreateRestaurant,
+  ): Promise<OwnedRestaurant> {
+    return this.restaurants.create(user.id, body);
+  }
+
+  @Patch('restaurants/:id')
+  update(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+    @Body({ schema: updateRestaurantSchema }) body: UpdateRestaurant,
+  ): Promise<OwnedRestaurant> {
+    return this.restaurants.update(user.id, id, body);
+  }
+
+  @Post('restaurants/:id/dishes')
+  addDish(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+    @Body({ schema: createDishSchema }) body: CreateDish,
+  ): Promise<Dish> {
+    return this.restaurants.addDish(user.id, id, body);
+  }
+
+  @Patch('restaurants/:id/dishes/:dishId')
+  updateDish(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+    @Param('dishId', { schema: idSchema }) dishId: number,
+    @Body({ schema: updateDishSchema }) body: UpdateDish,
+  ): Promise<Dish> {
+    return this.restaurants.updateDish(user.id, id, dishId, body);
+  }
+
+  @Delete('restaurants/:id/dishes/:dishId')
+  @HttpCode(204)
+  deleteDish(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+    @Param('dishId', { schema: idSchema }) dishId: number,
+  ): Promise<void> {
+    return this.restaurants.deleteDish(user.id, id, dishId);
+  }
+}

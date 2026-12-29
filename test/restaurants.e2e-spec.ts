@@ -143,6 +143,17 @@ describe('Restaurants', () => {
       });
     });
 
+    it('orders dishes without regard to capitals', async () => {
+      const id = await addRestaurant(db, { ownerId });
+      await addDish(db, { restaurantId: id, name: 'Zebra Cake' });
+      await addDish(db, { restaurantId: id, name: 'apple pie' });
+
+      const { body } = await get(`/restaurants/${id}/menu`).expect(200);
+
+      const { dishes } = body as { dishes: { name: string }[] };
+      expect(dishes.map((d) => d.name)).toEqual(['apple pie', 'Zebra Cake']);
+    });
+
     it('does not include dishes of another restaurant', async () => {
       const id = await addRestaurant(db, { ownerId });
       const otherId = await addRestaurant(db, { ownerId });

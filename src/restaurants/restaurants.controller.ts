@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
 import type {
   Menu,
   Page,
@@ -8,6 +9,7 @@ import { idSchema, listRestaurantsSchema } from './restaurants.schemas.js';
 import type { ListRestaurants } from './restaurants.schemas.js';
 import { RestaurantsService } from './restaurants.service.js';
 
+@Public()
 @Controller('restaurants')
 export class RestaurantsController {
   constructor(private readonly restaurants: RestaurantsService) {}

@@ -1,7 +1,29 @@
+import { PasswordHasher } from '@nestjs/authentication';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { envSchema } from '../config/env.js';
-import { dishes, restaurants, users } from './schema.js';
+import type { User } from '../users/user.js';
+import { dishes, refreshTokens, restaurants, users } from './schema.js';
+import { assertLocalDatabase } from './seed-guard.js';
+
+/** For every example account. Safe only because the seed refuses remote databases. */
+const EXAMPLE_PASSWORD = 'local-dev-password';
+
+const ACCOUNTS: Omit<User, 'id'>[] = [
+  { email: 'admin@example.com', name: 'Asha Admin', role: 'admin' },
+  {
+    email: 'owner1@example.com',
+    name: 'Omkar Owner',
+    role: 'restaurant_owner',
+  },
+  {
+    email: 'owner2@example.com',
+    name: 'Omana Owner',
+    role: 'restaurant_owner',
+  },
+  { email: 'customer@example.com', name: 'Chitra Customer', role: 'customer' },
+  { email: 'driver@example.com', name: 'Dev Driver', role: 'driver' },
+];
 
 const MENU = [
   { name: 'Butter Naan', pricePaise: 4500 },
@@ -13,34 +35,18 @@ const MENU = [
 
 /** Deletes everything, then adds the same example data every time. */
 async function seed(databaseUrl: string): Promise<void> {
+  assertLocalDatabase(databaseUrl);
+  const passwordHash = await new PasswordHasher().hash(EXAMPLE_PASSWORD);
   const db = drizzle(databaseUrl);
   try {
     await db.transaction(async (tx) => {
       await tx.execute(
-        sql`truncate ${dishes}, ${restaurants}, ${users} restart identity`,
+        sql`truncate ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
       );
 
       const [, owner1, owner2] = await tx
         .insert(users)
-        .values([
-          { email: 'admin@example.com', name: 'Asha Admin', role: 'admin' },
-          {
-            email: 'owner1@example.com',
-            name: 'Omkar Owner',
-            role: 'restaurant_owner',
-          },
-          {
-            email: 'owner2@example.com',
-            name: 'Omana Owner',
-            role: 'restaurant_owner',
-          },
-          {
-            email: 'customer@example.com',
-            name: 'Chitra Customer',
-            role: 'customer',
-          },
-          { email: 'driver@example.com', name: 'Dev Driver', role: 'driver' },
-        ])
+        .values(ACCOUNTS.map((account) => ({ ...account, passwordHash })))
         .returning({ id: users.id });
 
       const approved = (city: string, count: number, ownerId: number) =>
