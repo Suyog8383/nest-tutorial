@@ -17,6 +17,7 @@ import type {
   CreateRestaurant,
   ListRestaurants,
   PageQuery,
+  ReviewList,
   UpdateDish,
   UpdateRestaurant,
 } from './restaurants.schemas.js';
@@ -60,6 +61,15 @@ export class RestaurantsService {
       await this.restaurants.update(ownerId, id, changes),
       'Restaurant',
     );
+  }
+
+  listByStatus(query: ReviewList): Promise<Page<OwnedRestaurant>> {
+    return this.restaurants.listByStatus(query);
+  }
+
+  /** Approving twice is fine: the second time changes nothing. */
+  async approve(id: number): Promise<OwnedRestaurant> {
+    return found(await this.restaurants.approve(id), 'Restaurant');
   }
 
   async addDish(

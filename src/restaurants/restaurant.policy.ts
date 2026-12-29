@@ -10,4 +10,8 @@ export class RestaurantPolicy {
   manageOwn(user: User | null): boolean {
     return user?.role === 'restaurant_owner';
   }
+
+  approve(user: User | null): boolean {
+    return user?.role === 'admin';
+  }
 }

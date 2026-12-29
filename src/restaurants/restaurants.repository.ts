@@ -9,6 +9,7 @@ import type {
   CreateRestaurant,
   ListRestaurants,
   PageQuery,
+  ReviewList,
   UpdateDish,
   UpdateRestaurant,
 } from './restaurants.schemas.js';
@@ -87,6 +88,35 @@ export class RestaurantsRepository {
       .orderBy(asc(restaurants.id))
       .limit(limit + 1);
     return toPage(rows, limit);
+  }
+
+  async listByStatus({
+    status,
+    after,
+    limit,
+  }: ReviewList): Promise<Page<OwnedRestaurant>> {
+    const rows = await this.db
+      .select(ownedColumns)
+      .from(restaurants)
+      .where(
+        and(
+          eq(restaurants.status, status),
+          after ? gt(restaurants.id, after) : undefined,
+        ),
+      )
+      .orderBy(asc(restaurants.id))
+      .limit(limit + 1);
+    return toPage(rows, limit);
+  }
+
+  /** Null when the restaurant is missing. */
+  async approve(id: number): Promise<OwnedRestaurant | null> {
+    const [row] = await this.db
+      .update(restaurants)
+      .set({ status: 'approved' })
+      .where(eq(restaurants.id, id))
+      .returning(ownedColumns);
+    return row ?? null;
   }
 
   /** Null when the restaurant is missing or not approved. */

@@ -14,6 +14,11 @@ export const listRestaurantsSchema = pageSchema.extend({
   city: textSchema(100).optional(),
 });
 
+/** What an admin looks through. */
+export const reviewListSchema = pageSchema.extend({
+  status: z.enum(['pending', 'approved']).default('pending'),
+});
+
 /** Bodies are strict: sending `status` or `ownerId` answers 400. */
 export const createRestaurantSchema = z.strictObject({
   name: textSchema(100),
@@ -39,6 +44,7 @@ export const updateDishSchema = createDishSchema
 
 export type PageQuery = z.infer<typeof pageSchema>;
 export type ListRestaurants = z.infer<typeof listRestaurantsSchema>;
+export type ReviewList = z.infer<typeof reviewListSchema>;
 export type CreateRestaurant = z.infer<typeof createRestaurantSchema>;
 export type UpdateRestaurant = z.infer<typeof updateRestaurantSchema>;
 export type CreateDish = z.infer<typeof createDishSchema>;
