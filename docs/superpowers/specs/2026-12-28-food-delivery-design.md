@@ -1,6 +1,6 @@
 # Food delivery backend: design
 
-Status: approved 2026-12-28
+Status: approved 2026-12-28. Changed 2026-12-29: API docs moved from phase 7 to phase 3; phase 8 ends with one real AWS deployment.
 
 ## Why
 
@@ -10,7 +10,7 @@ The owner of this repo wants to master backend development with NestJS: database
 
 - One realistic backend where every concept is there because a feature needs it.
 - After each phase the app runs, and the owner can explain what was added and why.
-- Everything runs on a laptop, including the AWS deployment (through Floci). No cloud bill.
+- Everything runs on a laptop, including the AWS deployment (through Floci). The one exception is a short deployment to real AWS at the end of phase 8.
 
 ## Non-goals
 
@@ -83,12 +83,12 @@ Each phase gets its own short plan, and ends with a demo and understanding quest
 |---|---|---|
 | 1 | PostgreSQL in Docker; users, restaurants, menus; config | SQL vs NoSQL, relations, migrations, indexes, pagination, config per environment |
 | 2 | Sign-up, login, roles | Password hashing, JWT, refresh tokens, 401 vs 403, ownership checks, rate limiting |
-| 3 | Orders and status rules | Transactions, race conditions, locking, state machines |
+| 3 | API docs (Swagger); orders and status rules | OpenAPI, transactions, race conditions, locking, state machines |
 | 4 | Payments | Webhooks, signatures, idempotency, retries, refunds |
 | 5 | Redis cache, queues, scheduled jobs | Caching and invalidation, background work, failure handling |
 | 6 | Live order status, push, photos | WebSockets, Firebase FCM, file storage |
-| 7 | Production readiness | Logs, monitoring, health checks, graceful shutdown, API docs |
-| 8 | Docker image, Terraform, CI/CD, the four environments on Floci | Containers, infrastructure as code, promoting a release, rollback, managed database, secrets, AWS cost; when to split into microservices |
+| 7 | Production readiness | Logs, monitoring, health checks, graceful shutdown |
+| 8 | Docker image, Terraform, CI/CD, the four environments on Floci, then one on real AWS | Containers, infrastructure as code, promoting a release, rollback, managed database, secrets, AWS cost; when to split into microservices |
 
 Tests are written in every phase, not left to the end.
 
@@ -114,7 +114,7 @@ Rules:
 
 [Floci](https://floci.io) is a free, open-source emulator of AWS that runs in Docker on the laptop (port 4566). The AWS CLI and Terraform talk to it as they would to AWS.
 
-It is not hosting. Nothing deployed there is reachable from the internet, and "prod" is a rehearsal, not a live site.
+It is not hosting. Nothing deployed there is reachable from the internet, and "prod" is a rehearsal, not a live site. The real AWS deployment at the end of phase 8 is.
 
 ```
 Docker image → ECR → ECS (the app) → RDS (PostgreSQL)
@@ -148,7 +148,7 @@ The warm-up code (`notes`, `greet`) was removed before phase 1. The global valid
 ## Constraints
 
 - Firebase needs the owner's account. Claude asks before creating anything there.
-- Real AWS is out of scope unless the owner asks. If so, Claude states the expected cost first, asks before creating anything, and gives teardown steps.
+- **Real AWS (the owner asked for it):** one environment, at the end of phase 8, after the same Terraform worked on Floci. Before creating anything, Claude states the current cost and asks. The account needs MFA and a budget alert. AWS keys never go into the chat or into git. Everything is deleted afterwards, with written teardown steps.
 - Secrets live in `.env`, never in git. `.env.example` lists the names.
 
 ## Left to the builder
