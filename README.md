@@ -2,7 +2,7 @@
 
 The backend of a food delivery app, built with NestJS and PostgreSQL to learn backend development one phase at a time.
 
-**Phase 1, done:** customers can browse approved restaurants and their menus. Login, orders, payments and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Orders, payments and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -10,6 +10,7 @@ You need Node.js and Docker.
 
 ```bash
 cp -n .env.example .env   # your settings; -n keeps an existing .env
+openssl rand -base64 32   # paste the result into .env as JWT_SECRET
 npm install
 npm run db:up             # start PostgreSQL in Docker, on port 5433
 npm run db:migrate        # create the tables
@@ -21,7 +22,75 @@ If the app stops at startup, the error names the setting that is missing or wron
 
 `npm run db:down` stops the database and keeps its data.
 
+### Example accounts
+
+The seed creates these accounts, all with the password `local-dev-password`. It only runs on a local database.
+
+| Email | Role |
+|---|---|
+| `customer@example.com` | customer |
+| `owner1@example.com`, `owner2@example.com` | restaurant_owner |
+| `driver@example.com` | driver |
+| `admin@example.com` | admin |
+
+## Try it
+
+Log in as an owner:
+
+```bash
+curl localhost:3000/auth/token \
+  -H 'content-type: application/json' \
+  -d '{"email":"owner1@example.com","password":"local-dev-password"}'
+```
+
+The answer has an `accessToken`, which works for 15 minutes, and a `refreshToken`, which gets you a new pair. Send the access token with every request:
+
+```bash
+TOKEN='paste the accessToken here'
+
+curl localhost:3000/me -H "Authorization: Bearer $TOKEN"
+
+curl localhost:3000/restaurants \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"name":"Spice Route","city":"Pune"}'
+```
+
+The new restaurant is `pending`: customers get a 404 until an admin approves it. Log in as `admin@example.com`, then:
+
+```bash
+curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
+  -H "Authorization: Bearer $TOKEN"
+```
+
 ## Endpoints
+
+| Endpoint | Who | What it does |
+|---|---|---|
+| `POST /auth/sign-up` | anyone | Create an account: `email`, `password` (12 to 128 characters), `name`, `role` (not `admin`) |
+| `POST /auth/token` | anyone | Log in |
+| `POST /auth/token/refresh` | anyone with a refresh token | Swap a `refreshToken` for a new pair; each one works once |
+| `POST /auth/token/revoke` | anyone with a refresh token | Log out |
+| `GET /me` | logged in | Your account |
+| `GET /restaurants` | anyone | Approved restaurants |
+| `GET /restaurants/:id/menu` | anyone | The menu of an approved restaurant |
+| `GET /me/restaurants`, `GET /me/restaurants/:id/menu` | owner | Your restaurants, pending ones included |
+| `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
+| `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable` |
+| `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
+| `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
+| `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
+
+| Status | Meaning |
+|---|---|
+| 400 | The request is not valid |
+| 401 | Not logged in, or a wrong or expired token |
+| 403 | Logged in, but your role can't do this |
+| 404 | It doesn't exist, or it isn't yours |
+| 409 | The email or dish name is already taken |
+| 429 | Too many requests; `Retry-After` headers say how long to wait |
+
+Login allows 5 attempts per email and 30 per IP address every 15 minutes. Restarting the app resets the counts.
 
 ### List restaurants
 
