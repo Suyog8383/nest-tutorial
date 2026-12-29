@@ -38,7 +38,16 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'demo-nest-project',
     }),
     // Closes every route that isn't marked @Public().
-    AuthenticationModule.forRoot({}),
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        accessToken: {
+          key: config.get('JWT_SECRET', { infer: true }),
+          ttl: '15m',
+        },
+        refreshToken: false,
+      }),
+    }),
     AuthModule,
     RestaurantsModule,
   ],

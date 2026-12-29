@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, TokenService } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -16,4 +16,13 @@ export async function createTestApp(): Promise<INestApplication<App>> {
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   await app.init();
   return app;
+}
+
+/** An access token, without going through the login route. */
+export async function tokenFor(
+  app: INestApplication,
+  userId: number,
+): Promise<string> {
+  const { accessToken } = await app.get(TokenService).issue(String(userId));
+  return accessToken;
 }

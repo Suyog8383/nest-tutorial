@@ -12,4 +12,11 @@ export const signUpSchema = z.strictObject({
   role: z.enum(['customer', 'restaurant_owner', 'driver']).default('customer'),
 });
 
+/** No length rule for the password: login only compares it. */
+export const loginSchema = z.strictObject({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+});
+
+export type Login = z.infer<typeof loginSchema>;
 export type SignUp = z.infer<typeof signUpSchema>;

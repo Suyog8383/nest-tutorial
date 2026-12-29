@@ -1,9 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { users } from '../src/db/schema.js';
-import { createTestApp } from './support/app.js';
-import { openTestDb, resetDb } from './support/db.js';
+import { createTestApp, tokenFor } from './support/app.js';
+import { addUser, openTestDb, resetDb } from './support/db.js';
+import { makeJwt, readJwt } from './support/jwt.js';
+import { TEST_JWT_SECRET } from './support/test-jwt-secret.js';
 
 const asha = {
   email: 'asha@example.com',
@@ -86,6 +89,107 @@ describe('Auth', () => {
       await post('/auth/sign-up', body).expect(400);
 
       expect(await db.$count(users)).toBe(0);
+    });
+  });
+
+  describe('POST /auth/token and GET /me', () => {
+    const me = (token: string) =>
+      request(app.getHttpServer())
+        .get('/me')
+        .set('Authorization', `Bearer ${token}`);
+    const login = (email: string, password: string) =>
+      post('/auth/token', { email, password });
+    const inAnHour = () => Math.floor(Date.now() / 1000) + 3600;
+
+    it('logs in and reads /me with the token', async () => {
+      await post('/auth/sign-up', asha).expect(201);
+
+      const { body } = await login(' ASHA@example.com', asha.password).expect(
+        200,
+      );
+      expect(body).toMatchObject({ expiresIn: 900 });
+
+      const { accessToken } = body as { accessToken: string };
+      const answer = await me(accessToken).expect(200);
+      expect(answer.body).toEqual({
+        id: 1,
+        email: 'asha@example.com',
+        name: 'Asha',
+        role: 'customer',
+      });
+    });
+
+    it('answers 401 for /me without a token', async () => {
+      await request(app.getHttpServer()).get('/me').expect(401);
+    });
+
+    it('gives the same 401 for every kind of failed login', async () => {
+      await post('/auth/sign-up', asha).expect(201);
+      await addUser(db, { email: 'no-password@example.com' });
+
+      const wrongPassword = await login(asha.email, 'not her password');
+      const unknownEmail = await login('nobody@example.com', asha.password);
+      const noPassword = await login('no-password@example.com', asha.password);
+
+      expect(wrongPassword.status).toBe(401);
+      expect(wrongPassword.body).toMatchObject({
+        message: 'Invalid email or password',
+      });
+      for (const other of [unknownEmail, noPassword]) {
+        expect(other.status).toBe(401);
+        expect(other.body).toEqual(wrongPassword.body);
+      }
+    });
+
+    it.each([
+      ['no password', { email: asha.email }],
+      ['an email that is not text', { email: 5, password: 'example password' }],
+      ['an extra field', { ...asha }],
+    ])('answers 400 for a login with %s', async (_, body) => {
+      await post('/auth/token', body).expect(400);
+    });
+
+    it('accepts only unexpired tokens signed with our secret', async () => {
+      const sub = String(await addUser(db));
+      const good = makeJwt({ sub, exp: inAnHour() }, TEST_JWT_SECRET);
+      const forged = makeJwt({ sub, exp: inAnHour() }, 'y'.repeat(40));
+      const expired = makeJwt({ sub, exp: inAnHour() - 7200 }, TEST_JWT_SECRET);
+
+      await me(good).expect(200);
+      await me(forged).expect(401);
+      await me(expired).expect(401);
+    });
+
+    it('refuses a token whose content was changed', async () => {
+      const mine = await tokenFor(app, await addUser(db));
+      const victim = await addUser(db, { email: 'victim@example.com' });
+      const [head, , signature] = mine.split('.');
+      const changed = Buffer.from(
+        JSON.stringify({ ...readJwt(mine), sub: String(victim) }),
+      ).toString('base64url');
+
+      await me(mine).expect(200);
+      await me(`${head}.${changed}.${signature}`).expect(401);
+    });
+
+    it('answers 401 once the user is deleted', async () => {
+      const id = await addUser(db);
+      const token = await tokenFor(app, id);
+      await me(token).expect(200);
+
+      await db.delete(users).where(eq(users.id, id));
+
+      await me(token).expect(401);
+    });
+
+    it('puts no email, name or role in the token', async () => {
+      const token = await tokenFor(app, await addUser(db));
+
+      const payload = readJwt(token);
+      expect(payload).toMatchObject({ sub: '1' });
+      expect(JSON.stringify(payload)).not.toMatch(
+        /example\.com|Test User|customer/,
+      );
     });
   });
 });
