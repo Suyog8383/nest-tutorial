@@ -15,5 +15,6 @@ import { RestaurantOrdersController } from './restaurant-orders.controller.js';
     AdminOrdersController,
   ],
   providers: [OrdersService, OrdersRepository, OrderPolicy],
+  exports: [OrdersService],
 })
 export class OrdersModule {}

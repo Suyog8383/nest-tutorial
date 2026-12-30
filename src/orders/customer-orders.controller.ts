@@ -44,7 +44,7 @@ export class CustomerOrdersController {
     @CurrentUser() user: User,
     @Query({ schema: pageSchema }) query: PageQuery,
   ): Promise<Page<Order>> {
-    return this.orders.list(user.id, query);
+    return this.orders.list({ by: 'customer', userId: user.id }, query);
   }
 
   @ApiOkResponse({ standardSchema: orderSchema })

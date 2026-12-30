@@ -103,8 +103,9 @@ export class OrdersService {
     );
   }
 
-  list(customerId: number, query: PageQuery): Promise<Page<Order>> {
-    return this.orders.listForCustomer(customerId, query);
+  /** Newest first. */
+  list(scope: OrderScope, query: PageQuery): Promise<Page<Order>> {
+    return this.orders.list(scope, query);
   }
 
   /** 404 when the order is missing or outside the scope. */

@@ -87,6 +87,11 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
 | `POST /restaurants/:id/orders/:orderId/reject` | owner | Reject a paid order |
 | `POST /restaurants/:id/orders/:orderId/ready` | owner | The food is ready to pick up |
+| `GET /deliveries/available` | driver | Ready orders without a driver, longest waiting first; no address yet |
+| `POST /deliveries/:orderId/claim` | driver | Take an order; one at a time |
+| `POST /deliveries/:orderId/pick-up` | driver | You have the food |
+| `POST /deliveries/:orderId/deliver` | driver | The customer has the food |
+| `GET /me/deliveries` | driver | Your deliveries, newest first |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
 | `POST /admin/orders/:id/mark-paid` | admin | Mark an order paid, until real payments arrive in phase 4 |
@@ -97,7 +102,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 401 | Not logged in, or a wrong or expired token |
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
-| 409 | The email or dish name is already taken, a dish is sold out or not available, or the order's status doesn't allow the change |
+| 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
 Login allows 5 attempts per email and 30 per IP address every 15 minutes. Restarting the app resets the counts.

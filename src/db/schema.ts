@@ -133,6 +133,10 @@ export const orders = pgTable(
     index('orders_customer_id_idx').on(t.customerId, t.id),
     index('orders_restaurant_status_idx').on(t.restaurantId, t.status, t.id),
     index('orders_driver_id_idx').on(t.driverId, t.id),
+    // Serves GET /deliveries/available: longest waiting first.
+    index('orders_available_idx')
+      .on(t.statusChangedAt, t.id)
+      .where(sql`${t.status} = 'ready' and ${t.driverId} is null`),
     // A driver carries one order at a time.
     uniqueIndex('orders_one_active_per_driver')
       .on(t.driverId)

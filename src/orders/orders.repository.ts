@@ -73,13 +73,13 @@ export class OrdersRepository {
     return order ?? null;
   }
 
-  async listForCustomer(
-    customerId: number,
+  async list(
+    scope: OrderScope,
     { after, limit }: PageQuery,
   ): Promise<Page<Order>> {
     const rows = await this.find(
       and(
-        eq(orders.customerId, customerId),
+        this.inScope(scope),
         // Newest first, so the next page has smaller ids.
         after ? lt(orders.id, after) : undefined,
       ),
