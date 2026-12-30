@@ -1,0 +1,1 @@
+CREATE INDEX "orders_late_idx" ON "orders" ("status","status_changed_at") WHERE "status" in ('pending_payment', 'paid');

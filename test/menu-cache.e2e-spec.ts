@@ -2,13 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { connect, createServer } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { dishes, orders, restaurants } from '../src/db/schema.js';
 import { MenuCache } from '../src/restaurants/menu-cache.js';
-import { createTestApp, tokenFor } from './support/app.js';
+import { appWithSettings, createTestApp, tokenFor } from './support/app.js';
 import {
   addDish,
   addOwner,
@@ -58,22 +57,7 @@ describe('Menu cache', () => {
   const setPriceInDb = (pricePaise: number) =>
     db.update(dishes).set({ pricePaise }).where(eq(dishes.id, dishId));
 
-  /** The real app, with another address for Redis. */
-  const appWithRedis = async (url: string) => {
-    const get = Reflect.get(ConfigService.prototype, 'get') as (
-      ...args: unknown[]
-    ) => unknown;
-    const spy = vi
-      .spyOn(ConfigService.prototype, 'get')
-      .mockImplementation(function (this: ConfigService, ...args: unknown[]) {
-        return args[0] === 'REDIS_URL' ? url : get.apply(this, args);
-      });
-    try {
-      return await createTestApp();
-    } finally {
-      spy.mockRestore();
-    }
-  };
+  const appWithRedis = (REDIS_URL: string) => appWithSettings({ REDIS_URL });
 
   it('reads the menu from the database once, and then from the cache', async () => {
     const first = await menu().expect(200);

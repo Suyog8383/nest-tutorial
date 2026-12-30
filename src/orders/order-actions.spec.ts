@@ -40,6 +40,6 @@ describe('Order actions', () => {
       .filter((action) => action.givesBack)
       .map((action) => action.to);
 
-    expect(returning.toSorted()).toEqual(['cancelled', 'rejected']);
+    expect(new Set(returning)).toEqual(new Set(['cancelled', 'rejected']));
   });
 });

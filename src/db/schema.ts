@@ -145,6 +145,11 @@ export const orders = pgTable(
     index('orders_available_idx')
       .on(t.statusChangedAt, t.id)
       .where(sql`${t.status} = 'ready' and ${t.driverId} is null`),
+    // Serves the job that ends late orders. A new order's status_changed_at is
+    // when it was placed.
+    index('orders_late_idx')
+      .on(t.status, t.statusChangedAt)
+      .where(sql`${t.status} in ('pending_payment', 'paid')`),
     // A driver carries one order at a time.
     uniqueIndex('orders_one_active_per_driver')
       .on(t.driverId)

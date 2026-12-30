@@ -75,23 +75,8 @@ export class OrdersService {
     id: number,
     scope: OrderScope,
   ): Promise<Order> {
-    const { by, from, to, givesBack } = ORDER_ACTIONS[action];
-    if (scope.by !== by) {
-      throw new Error(`${action} is for ${by}, not ${scope.by}`);
-    }
-
-    let isMenuChanged = false;
-    const isChanged = await this.db.transaction(async (tx) => {
-      const changed = await this.orders.changeStatus(tx, id, scope, from, to);
-      if (changed && givesBack) {
-        await this.refunds.refundOrder(tx, id);
-        isMenuChanged = await this.stock.giveBack(tx, id);
-      }
-      return changed;
-    });
-
+    const isChanged = await this.change(action, id, scope);
     const order = await this.get(id, scope);
-    if (isMenuChanged) await this.menus.forget(order.restaurant.id);
     if (!isChanged) {
       const status = order.status.replace('_', ' ');
       throw new ConflictException(
@@ -102,14 +87,50 @@ export class OrdersService {
   }
 
   /**
+   * The same for a scheduled job: only when the order still waits since
+   * `before`. False when someone was faster, which is fine.
+   */
+  performIfLate(
+    action: OrderAction,
+    id: number,
+    before: Date,
+  ): Promise<boolean> {
+    return this.change(action, id, { by: 'clock', before });
+  }
+
+  /** The new status, the refund and the dishes: all of it, or nothing. */
+  private async change(
+    action: OrderAction,
+    id: number,
+    scope: OrderScope,
+  ): Promise<boolean> {
+    const { by, from, to, givesBack } = ORDER_ACTIONS[action];
+    if (scope.by !== by) {
+      throw new Error(`${action} is for ${by}, not ${scope.by}`);
+    }
+
+    let isMenuChanged = false;
+    const changed = await this.db.transaction(async (tx) => {
+      const order = await this.orders.changeStatus(tx, id, scope, from, to);
+      if (order && givesBack) {
+        await this.refunds.refundOrder(tx, id);
+        isMenuChanged = await this.stock.giveBack(tx, id);
+      }
+      return order;
+    });
+    if (changed && isMenuChanged) await this.menus.forget(changed.restaurantId);
+    return changed !== null;
+  }
+
+  /**
    * Marks an unpaid order paid, in the transaction that saves the payment.
    * False when this payment can't pay for it: the order isn't waiting for a
    * payment any more, or the amount isn't its total.
    */
-  markPaid(tx: Tx, id: number, amountPaise: number): Promise<boolean> {
+  async markPaid(tx: Tx, id: number, amountPaise: number): Promise<boolean> {
     const { from, to } = ORDER_ACTIONS.markPaid;
     const scope: OrderScope = { by: 'provider', amountPaise };
-    return this.orders.changeStatus(tx, id, scope, from, to);
+    return (await this.orders.changeStatus(tx, id, scope, from, to)) !== null;
   }
 
   exists(tx: Tx, id: number): Promise<boolean> {

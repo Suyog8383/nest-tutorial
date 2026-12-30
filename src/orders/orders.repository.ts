@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { toPage } from '../common/page.js';
@@ -8,7 +8,8 @@ import type { Page } from '../common/page.js';
 import { orderItems, orders, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 import type { TakenLine } from '../restaurants/stock.service.js';
-import type { OrderScope } from './order-actions.js';
+import { ORDER_ACTIONS } from './order-actions.js';
+import type { OrderAction, OrderScope } from './order-actions.js';
 import { orderSchema } from './orders.schemas.js';
 import type {
   AdminOrder,
@@ -43,7 +44,8 @@ export class OrdersRepository {
 
   /**
    * Checks the status and changes it in one statement, so of two requests at
-   * the same moment only one succeeds. False when nothing changed.
+   * the same moment only one succeeds. Returns the order's restaurant, or null
+   * when nothing changed.
    */
   async changeStatus(
     tx: Tx,
@@ -51,8 +53,8 @@ export class OrdersRepository {
     scope: OrderScope,
     from: OrderStatus[],
     to: OrderStatus,
-  ): Promise<boolean> {
-    const changed = await tx
+  ): Promise<{ restaurantId: number } | null> {
+    const [changed] = await tx
       .update(orders)
       .set({ status: to, statusChangedAt: sql`now()` })
       .where(
@@ -62,8 +64,30 @@ export class OrdersRepository {
           inArray(orders.status, from),
         ),
       )
-      .returning({ id: orders.id });
-    return changed.length > 0;
+      .returning({ restaurantId: orders.restaurantId });
+    return changed ?? null;
+  }
+
+  /** Ids of orders that wait for this action since `before`, in id order. */
+  async listLate(
+    action: OrderAction,
+    before: Date,
+    after: number,
+    limit: number,
+  ): Promise<number[]> {
+    const rows = await this.db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(
+        and(
+          inArray(orders.status, ORDER_ACTIONS[action].from),
+          this.inScope({ by: 'clock', before }),
+          gt(orders.id, after),
+        ),
+      )
+      .orderBy(asc(orders.id))
+      .limit(limit);
+    return rows.map(({ id }) => id);
   }
 
   async exists(tx: Tx, id: number): Promise<boolean> {
@@ -159,6 +183,8 @@ export class OrdersRepository {
         return eq(orders.driverId, scope.userId);
       case 'provider':
         return eq(orders.totalPaise, scope.amountPaise);
+      case 'clock':
+        return lte(orders.statusChangedAt, scope.before);
     }
   }
 

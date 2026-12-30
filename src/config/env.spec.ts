@@ -16,6 +16,7 @@ describe('envSchema', () => {
       PORT: 3000,
       NODE_ENV: 'development',
       OUTBOX_RELAY: 'on',
+      JOBS: 'on',
     });
   });
 
@@ -44,6 +45,7 @@ describe('envSchema', () => {
     { ...valid, APP_ENV: 'production' },
     { ...valid, API_DOCS: 'yes' },
     { ...valid, OUTBOX_RELAY: 'yes' },
+    { ...valid, JOBS: 'yes' },
     { ...valid, DATABASE_URL: 'mysql://localhost/db' },
     { ...valid, PORT: '70000' },
     { ...valid, REDIS_URL: undefined },

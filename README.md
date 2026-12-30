@@ -34,6 +34,13 @@ The payment settings in `.env`:
 | `PAYMENTS_WEBHOOK_SECRET` | Checks that a message really comes from the provider |
 | `OUTBOX_RELAY` | `on` sends waiting refunds; with `off` they stay in the database |
 
+Also in `.env`:
+
+| Setting | Meaning |
+|---|---|
+| `REDIS_URL` | Redis, for the cache and the jobs |
+| `JOBS` | `on` (default) runs the scheduled jobs in this process; with `off` it only answers requests |
+
 ### Example accounts
 
 The seed creates these accounts, all with the password `local-dev-password`. It only runs on a local database.
@@ -156,6 +163,8 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
        │             ├→ rejected   (restaurant)
        └→ cancelled ←┘             (customer)
 ```
+
+An order that nobody pays for in 15 minutes is cancelled by itself. A job looks for those every minute.
 
 Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 

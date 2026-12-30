@@ -3,6 +3,7 @@ import type { OrderStatus } from './orders.schemas.js';
 export type OrderAction =
   | 'markPaid'
   | 'cancel'
+  | 'expire'
   | 'accept'
   | 'reject'
   | 'markReady'
@@ -15,7 +16,9 @@ export type OrderScope =
   | { by: 'owner'; userId: number; restaurantId: number }
   | { by: 'driver'; userId: number }
   /** Reaches an order only with a payment of exactly its total. */
-  | { by: 'provider'; amountPaise: number };
+  | { by: 'provider'; amountPaise: number }
+  /** A scheduled job. Reaches orders that got their status at or before this. */
+  | { by: 'clock'; before: Date };
 
 type Rule = {
   by: OrderScope['by'];
@@ -36,6 +39,13 @@ export const ORDER_ACTIONS: Record<OrderAction, Rule> = {
   cancel: {
     by: 'customer',
     from: ['pending_payment', 'paid'],
+    to: 'cancelled',
+    givesBack: true,
+  },
+  /** Nobody paid in time. */
+  expire: {
+    by: 'clock',
+    from: ['pending_payment'],
     to: 'cancelled',
     givesBack: true,
   },

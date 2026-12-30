@@ -18,6 +18,7 @@ import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
 import { throttling } from './config/throttling.js';
 import { DeliveriesModule } from './deliveries/deliveries.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
@@ -103,6 +104,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     OrdersModule,
     PaymentsModule,
     DeliveriesModule,
+    JobsModule,
   ],
   providers: [
     // Runs before the login check, so guessed tokens count too.

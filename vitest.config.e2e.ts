@@ -23,6 +23,7 @@ export default defineConfig({
       PAYMENTS_API_KEY: TEST_PROVIDER.apiKey,
       PAYMENTS_WEBHOOK_SECRET: TEST_PROVIDER.webhookSecret,
       OUTBOX_RELAY: 'off',
+      JOBS: 'off',
     },
   },
 });

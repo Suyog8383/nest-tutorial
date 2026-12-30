@@ -4,6 +4,7 @@ import { CacheModule } from '@nestjs/cache-manager';
 import KeyvRedis from '@keyv/redis';
 import { Keyv } from 'keyv';
 import type { Env } from '../config/env.js';
+import { logOnce } from './log-once.js';
 
 /**
  * Drops the connection when the app stops. The normal way waits for Redis to
@@ -39,16 +40,7 @@ class CacheConnection extends KeyvRedis<unknown> {
           },
         });
         const store = new Keyv({ store: connection });
-        const logger = new Logger('RedisCache');
-        let lastMessage = '';
-        // Without a listener, a lost connection would stop the app.
-        store.on('error', (error: NodeJS.ErrnoException) => {
-          // A refused connection has a code, but no message.
-          const message = error.message || String(error.code);
-          // It tries to connect every 2 seconds. Say the same thing only once.
-          if (message !== lastMessage) logger.warn(message);
-          lastMessage = message;
-        });
+        store.on('error', logOnce(new Logger('RedisCache')));
         return { stores: [store] };
       },
     }),
