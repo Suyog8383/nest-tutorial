@@ -86,6 +86,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
 | `POST /orders/:id/payment` | customer | Get the provider's page to pay for an order |
 | `POST /orders/:id/cancel` | customer | Cancel an order the restaurant hasn't accepted yet |
+| `POST /webhooks/payments` | the payment provider | Hear about a payment; needs the provider's signature |
 | `GET /restaurants/:id/orders?status=paid` | owner | Your restaurant's orders by status, oldest first |
 | `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
 | `POST /restaurants/:id/orders/:orderId/reject` | owner | Reject a paid order |
@@ -103,7 +104,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | Status | Meaning |
 |---|---|
 | 400 | The request is not valid |
-| 401 | Not logged in, or a wrong or expired token |
+| 401 | Not logged in, a wrong or expired token, or a webhook with a wrong signature |
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
 | 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |

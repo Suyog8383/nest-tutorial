@@ -29,7 +29,9 @@ export async function createTestApp({
       .useValue({ canActivate: () => true });
   }
   const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  const app = moduleRef.createNestApplication<INestApplication<App>>({
+    rawBody: true,
+  });
   beforeInit?.(app);
   await app.init();
   return app;

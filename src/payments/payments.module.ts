@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { HttpClientModule } from '@nestjs/http-client';
 import type { Env } from '../config/env.js';
 import { OrdersModule } from '../orders/orders.module.js';
+import { PaymentWebhooksController } from './payment-webhooks.controller.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import { ProviderClient } from './provider.client.js';
@@ -24,7 +25,7 @@ import { ProviderClient } from './provider.client.js';
       }),
     }),
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, PaymentWebhooksController],
   providers: [PaymentsService, ProviderClient],
 })
 export class PaymentsModule {}

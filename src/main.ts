@@ -7,9 +7,13 @@ import type { Env } from './config/env.js';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     instrument: ObserveInstrument,
+    // Keeps the exact bytes of each request: webhook signatures cover those.
+    rawBody: true,
   });
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   if (config.get('API_DOCS', { infer: true })) setupApiDocs(app);
+  // On Ctrl+C or a deploy, finish the running work and close connections.
+  app.enableShutdownHooks();
   await app.listen(config.get('PORT', { infer: true }));
 }
 await bootstrap();

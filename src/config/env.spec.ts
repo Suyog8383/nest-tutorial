@@ -14,6 +14,7 @@ describe('envSchema', () => {
     expect(envSchema.parse(valid)).toMatchObject({
       PORT: 3000,
       NODE_ENV: 'development',
+      OUTBOX_RELAY: 'on',
     });
   });
 
@@ -41,6 +42,7 @@ describe('envSchema', () => {
   it.each([
     { ...valid, APP_ENV: 'production' },
     { ...valid, API_DOCS: 'yes' },
+    { ...valid, OUTBOX_RELAY: 'yes' },
     { ...valid, DATABASE_URL: 'mysql://localhost/db' },
     { ...valid, PORT: '70000' },
     { ...valid, JWT_SECRET: undefined },

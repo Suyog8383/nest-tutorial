@@ -3,10 +3,14 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD, APP_PIPE } from '@nestjs/core';
-import { DrizzleModule } from '@nestjs/drizzle';
+import { DrizzleModule, getDrizzleToken } from '@nestjs/drizzle';
 import { createObserveModule } from '@nestjs/observe';
+import { OutboxModule, OutboxStorage } from '@nestjs/outbox';
+import { fromDrizzle, PostgresOutboxStore } from '@nestjs/outbox/postgres';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { WebhooksModule } from '@nestjs/webhooks';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { AuthModule } from './auth/auth.module.js';
 import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
@@ -59,6 +63,29 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     // After authentication, which finds the user. It refuses every route that
     // doesn't say who may use it, so a forgotten check is closed, not open.
     AuthorizationModule.forRoot(),
+    // Messages to send after a commit, and the ids of webhooks already handled.
+    OutboxModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        relay: {
+          enabled: config.get('OUTBOX_RELAY', { infer: true }) === 'on',
+          pollInterval: '1s',
+        },
+      }),
+    }),
+    // We only receive webhooks, so everything for sending them is off.
+    WebhooksModule.forRootAsync({
+      outgoing: false,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        receivers: {
+          payments: {
+            scheme: 'standard',
+            secret: config.get('PAYMENTS_WEBHOOK_SECRET', { infer: true }),
+          },
+        },
+      }),
+    }),
     AuthModule,
     RestaurantsModule,
     OrdersModule,
@@ -69,6 +96,16 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     // Runs before the login check, so guessed tokens count too.
     ThrottlerGuard,
     { provide: APP_GUARD, useExisting: ThrottlerGuard },
+    {
+      provide: PostgresOutboxStore,
+      inject: [getDrizzleToken(), OutboxStorage],
+      useFactory: (db: NodePgDatabase, storage: OutboxStorage) =>
+        new PostgresOutboxStore(
+          // Its tables come from our migrations, like all others.
+          { executor: fromDrizzle(db), migrate: false },
+          storage,
+        ),
+    },
     // Global pipe: validates every parameter that declares a `schema`.
     { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
   ],
