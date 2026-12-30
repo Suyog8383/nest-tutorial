@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { dishes, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 
@@ -35,6 +35,9 @@ export class StockService {
     );
     if (!isOpen) throw new NotFoundException('Restaurant not found');
 
+    // Locks the dishes until the transaction ends, so nobody else can take a
+    // piece between our check and our update. Always in id order: two orders
+    // that lock the same dishes in different orders would wait for each other.
     const rows = await tx
       .select()
       .from(dishes)
@@ -46,7 +49,9 @@ export class StockService {
             lines.map((line) => line.dishId),
           ),
         ),
-      );
+      )
+      .orderBy(asc(dishes.id))
+      .for('update');
     const dishById = new Map(rows.map((dish) => [dish.id, dish]));
 
     const taken: TakenLine[] = [];

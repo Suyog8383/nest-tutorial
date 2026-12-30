@@ -1,0 +1,126 @@
+import type { INestApplication } from '@nestjs/common';
+import { asc, eq } from 'drizzle-orm';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { dishes, orderItems, orders } from '../src/db/schema.js';
+import { createTestApp, tokenFor } from './support/app.js';
+import {
+  addDish,
+  addOwner,
+  addRestaurant,
+  addUser,
+  openTestDb,
+  resetDb,
+} from './support/db.js';
+
+describe('Orders at the same moment', () => {
+  const db = openTestDb();
+  let app: INestApplication<App>;
+  let restaurantId: number;
+  let ownerToken: string;
+  let tokens: string[];
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    // One open port for all requests, so they really overlap.
+    await app.listen(0);
+  });
+  beforeEach(async () => {
+    await resetDb(db);
+    const ownerId = await addOwner(db);
+    ownerToken = await tokenFor(app, ownerId);
+    restaurantId = await addRestaurant(db, { ownerId });
+    tokens = [];
+    for (let i = 0; i < 10; i++) {
+      const id = await addUser(db, { email: `customer${i}@example.com` });
+      tokens.push(await tokenFor(app, id));
+    }
+  });
+  afterAll(async () => {
+    await app.close();
+    await db.$client.end();
+  });
+
+  const place = async (token: string, items: object[]) => {
+    const { status } = await request(app.getHttpServer())
+      .post('/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ restaurantId, items, deliveryAddress: '1 Test Street' });
+    return status;
+  };
+  const quantities = async () => {
+    const rows = await db
+      .select({ quantity: dishes.quantity })
+      .from(dishes)
+      .orderBy(asc(dishes.id));
+    return rows.map((row) => row.quantity);
+  };
+
+  it('sells the last 3 pieces to exactly 3 of 10 customers', async () => {
+    const dishId = await addDish(db, { restaurantId, quantity: 3 });
+
+    const statuses = await Promise.all(
+      tokens.map((token) => place(token, [{ dishId, quantity: 1 }])),
+    );
+
+    expect(statuses.toSorted()).toEqual([
+      ...Array<number>(3).fill(201),
+      ...Array<number>(7).fill(409),
+    ]);
+    expect(await quantities()).toEqual([0]);
+    expect(await db.$count(orders)).toBe(3);
+  });
+
+  it('finishes orders that list the same dishes in opposite order', async () => {
+    const lines: object[] = [];
+    for (let i = 0; i < 5; i++) {
+      const dishId = await addDish(db, {
+        restaurantId,
+        name: `Dish ${i}`,
+        quantity: 100,
+      });
+      lines.push({ dishId, quantity: 1 });
+    }
+
+    const statuses = await Promise.all(
+      [...tokens, ...tokens].map((token, i) =>
+        place(token, i % 2 ? lines : lines.toReversed()),
+      ),
+    );
+
+    expect(statuses).toEqual(Array<number>(20).fill(201));
+    expect(await quantities()).toEqual([80, 80, 80, 80, 80]);
+  });
+
+  it('charges the total of the saved prices while the owner changes them', async () => {
+    const dishId = await addDish(db, {
+      restaurantId,
+      pricePaise: 100,
+      quantity: 100,
+    });
+    const reprice = (pricePaise: number) =>
+      request(app.getHttpServer())
+        .patch(`/restaurants/${restaurantId}/dishes/${dishId}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ pricePaise })
+        .expect(200);
+
+    const [statuses] = await Promise.all([
+      Promise.all(
+        tokens.map((token) => place(token, [{ dishId, quantity: 2 }])),
+      ),
+      reprice(200),
+    ]);
+
+    expect(statuses).toEqual(Array<number>(10).fill(201));
+    const rows = await db
+      .select({ total: orders.totalPaise, price: orderItems.pricePaise })
+      .from(orders)
+      .innerJoin(orderItems, eq(orderItems.orderId, orders.id));
+    expect(rows).toHaveLength(10);
+    for (const { total, price } of rows) {
+      expect([100, 200]).toContain(price);
+      expect(total).toBe(price * 2);
+    }
+  });
+});
