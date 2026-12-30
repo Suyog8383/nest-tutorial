@@ -7,6 +7,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page } from '../common/page.js';
 import type { Tx } from '../db/transaction.js';
+import { RefundsService } from '../payments/refunds.service.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
@@ -28,6 +29,7 @@ export class OrdersService {
     private readonly orders: OrdersRepository,
     private readonly stock: StockService,
     private readonly restaurants: RestaurantsService,
+    private readonly refunds: RefundsService,
   ) {}
 
   /** All or nothing: any error undoes the taken stock and the order. */
@@ -59,14 +61,17 @@ export class OrdersService {
     id: number,
     scope: OrderScope,
   ): Promise<Order> {
-    const { by, from, to, returnsStock } = ORDER_ACTIONS[action];
+    const { by, from, to, givesBack } = ORDER_ACTIONS[action];
     if (scope.by !== by) {
       throw new Error(`${action} is for ${by}, not ${scope.by}`);
     }
 
     const isChanged = await this.db.transaction(async (tx) => {
       const changed = await this.orders.changeStatus(tx, id, scope, from, to);
-      if (changed && returnsStock) await this.stock.giveBack(tx, id);
+      if (changed && givesBack) {
+        await this.refunds.refundOrder(tx, id);
+        await this.stock.giveBack(tx, id);
+      }
       return changed;
     });
 

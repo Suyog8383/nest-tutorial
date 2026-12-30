@@ -129,7 +129,7 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
        └→ cancelled ←┘             (customer)
 ```
 
-Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu. Only the payment provider's message makes an order `paid`.
+Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again, up to 10 times. Only the payment provider's message makes an order `paid`.
 
 To follow one order, log in as each person and keep the tokens:
 

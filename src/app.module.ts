@@ -71,6 +71,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
           enabled: config.get('OUTBOX_RELAY', { infer: true }) === 'on',
           pollInterval: '1s',
         },
+        // Waits 1 s, 2 s, 4 s and so on: 2 to 4 minutes in total.
+        retry: { attempts: 10, backoff: { delay: '1s', maxDelay: '1m' } },
       }),
     }),
     // We only receive webhooks, so everything for sending them is off.

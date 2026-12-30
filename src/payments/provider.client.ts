@@ -37,4 +37,21 @@ export class ProviderClient {
       throw toHttpException(error);
     }
   }
+
+  /**
+   * Gives the whole payment back. Asked again for the same payment, the
+   * provider refunds nothing more. One try: the outbox repeats it later.
+   */
+  async refund(
+    providerPaymentId: string,
+    paymentId: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    await this.http.post('/v1/refunds', {
+      json: { paymentId: providerPaymentId },
+      headers: { 'idempotency-key': `refund-${paymentId}` },
+      retry: false,
+      signal,
+    });
+  }
 }

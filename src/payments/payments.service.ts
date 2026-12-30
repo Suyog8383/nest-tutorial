@@ -8,6 +8,7 @@ import type {
   StartedPayment,
 } from './payments.schemas.js';
 import { ProviderClient } from './provider.client.js';
+import { RefundsService } from './refunds.service.js';
 
 @Injectable()
 export class PaymentsService {
@@ -17,6 +18,7 @@ export class PaymentsService {
     private readonly orders: OrdersService,
     private readonly payments: PaymentsRepository,
     private readonly provider: ProviderClient,
+    private readonly refunds: RefundsService,
   ) {}
 
   /**
@@ -66,6 +68,7 @@ export class PaymentsService {
       await this.payments.markSucceeded(tx, id);
     } else {
       this.logger.warn(`${providerPaymentId} can't pay for order ${orderId}`);
+      await this.refunds.request(tx, id);
     }
   }
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { payments } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
@@ -36,6 +36,34 @@ export class PaymentsRepository {
       .update(payments)
       .set({ status: 'succeeded' })
       .where(eq(payments.id, id));
+  }
+
+  /** Marks an order's payments for refund, and returns their ids. */
+  async startRefunds(tx: Tx, orderId: number): Promise<number[]> {
+    const rows = await tx
+      .update(payments)
+      .set({ status: 'refund_pending' })
+      .where(
+        and(eq(payments.orderId, orderId), eq(payments.status, 'succeeded')),
+      )
+      .returning({ id: payments.id });
+    return rows.map((row) => row.id);
+  }
+
+  /** The provider's id of a payment that waits for its refund, or null. */
+  async findRefundPending(id: number): Promise<string | null> {
+    const [row] = await this.db
+      .select({ providerPaymentId: payments.providerPaymentId })
+      .from(payments)
+      .where(and(eq(payments.id, id), eq(payments.status, 'refund_pending')));
+    return row?.providerPaymentId ?? null;
+  }
+
+  async markRefunded(id: number): Promise<void> {
+    await this.db
+      .update(payments)
+      .set({ status: 'refunded', refundedAt: sql`now()` })
+      .where(and(eq(payments.id, id), eq(payments.status, 'refund_pending')));
   }
 
   /** Newest first. */

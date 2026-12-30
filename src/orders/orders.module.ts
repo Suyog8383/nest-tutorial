@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { RefundsModule } from '../payments/refunds.module.js';
 import { RestaurantsModule } from '../restaurants/restaurants.module.js';
 import { AdminOrdersController } from './admin-orders.controller.js';
 import { CustomerOrdersController } from './customer-orders.controller.js';
@@ -8,7 +9,7 @@ import { OrdersService } from './orders.service.js';
 import { RestaurantOrdersController } from './restaurant-orders.controller.js';
 
 @Module({
-  imports: [RestaurantsModule],
+  imports: [RestaurantsModule, RefundsModule],
   controllers: [
     CustomerOrdersController,
     RestaurantOrdersController,
