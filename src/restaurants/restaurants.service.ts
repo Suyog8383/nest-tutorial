@@ -3,20 +3,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Page, PageQuery } from '../common/page.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import type {
   Dish,
   Menu,
   OwnedRestaurant,
-  Page,
   RestaurantSummary,
-} from './restaurants.repository.js';
+} from './restaurants.responses.js';
 import type {
   CreateDish,
   CreateRestaurant,
   ListRestaurants,
-  PageQuery,
   ReviewList,
   UpdateDish,
   UpdateRestaurant,
@@ -72,14 +71,19 @@ export class RestaurantsService {
     return found(await this.restaurants.approve(id), 'Restaurant');
   }
 
+  /** 404 when the restaurant is missing or somebody else's. */
+  async assertOwned(ownerId: number, id: number): Promise<void> {
+    if (!(await this.restaurants.isOwned(ownerId, id))) {
+      throw new NotFoundException('Restaurant not found');
+    }
+  }
+
   async addDish(
     ownerId: number,
     restaurantId: number,
     values: CreateDish,
   ): Promise<Dish> {
-    if (!(await this.restaurants.isOwned(ownerId, restaurantId))) {
-      throw new NotFoundException('Restaurant not found');
-    }
+    await this.assertOwned(ownerId, restaurantId);
     const dish = await this.restaurants.addDish(restaurantId, values);
     if (!dish) throw new ConflictException(DISH_NAME_TAKEN);
     return dish;

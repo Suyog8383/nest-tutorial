@@ -1,0 +1,1 @@
+CREATE INDEX "orders_available_idx" ON "orders" ("status_changed_at","id") WHERE "status" = 'ready' and "driver_id" is null;

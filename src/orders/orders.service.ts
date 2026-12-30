@@ -1,0 +1,122 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { Page } from '../common/page.js';
+import { RestaurantsService } from '../restaurants/restaurants.service.js';
+import { StockService } from '../restaurants/stock.service.js';
+import { ORDER_ACTIONS } from './order-actions.js';
+import type { OrderAction, OrderScope } from './order-actions.js';
+import { OrdersRepository } from './orders.repository.js';
+import { restaurantOrderSchema } from './orders.schemas.js';
+import type {
+  ListAllOrders,
+  ListRestaurantOrders,
+  Order,
+  PlaceOrder,
+  RestaurantOrder,
+} from './orders.schemas.js';
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    @InjectDrizzle() private readonly db: NodePgDatabase,
+    private readonly orders: OrdersRepository,
+    private readonly stock: StockService,
+    private readonly restaurants: RestaurantsService,
+  ) {}
+
+  /** All or nothing: any error undoes the taken stock and the order. */
+  async place(
+    customerId: number,
+    { restaurantId, items, deliveryAddress }: PlaceOrder,
+  ): Promise<Order> {
+    const id = await this.db.transaction(async (tx) => {
+      const lines = await this.stock.take(tx, restaurantId, items);
+      const totalPaise = lines.reduce(
+        (sum, line) => sum + line.pricePaise * line.quantity,
+        0,
+      );
+      return this.orders.create(
+        tx,
+        { customerId, restaurantId, deliveryAddress, totalPaise },
+        lines,
+      );
+    });
+    return this.get(id, { by: 'customer', userId: customerId });
+  }
+
+  /**
+   * Moves an order to its next status. 404 when the order is outside the
+   * scope, 409 when its status doesn't allow the action.
+   */
+  async perform(
+    action: OrderAction,
+    id: number,
+    scope: OrderScope,
+  ): Promise<Order> {
+    const { by, from, to, returnsStock } = ORDER_ACTIONS[action];
+    if (scope.by !== by) {
+      throw new Error(`${action} is for ${by}, not ${scope.by}`);
+    }
+
+    const isChanged = await this.db.transaction(async (tx) => {
+      const changed = await this.orders.changeStatus(tx, id, scope, from, to);
+      if (changed && returnsStock) await this.stock.giveBack(tx, id);
+      return changed;
+    });
+
+    const order = await this.get(id, scope);
+    if (!isChanged) {
+      const status = order.status.replace('_', ' ');
+      throw new ConflictException(
+        `This can't be done while the order is ${status}`,
+      );
+    }
+    return order;
+  }
+
+  async listForRestaurant(
+    ownerId: number,
+    restaurantId: number,
+    query: ListRestaurantOrders,
+  ): Promise<Page<RestaurantOrder>> {
+    await this.restaurants.assertOwned(ownerId, restaurantId);
+    const page = await this.orders.listForRestaurant(restaurantId, query);
+    return { ...page, items: page.items.map(forRestaurant) };
+  }
+
+  async performForRestaurant(
+    action: 'accept' | 'reject' | 'markReady',
+    ownerId: number,
+    restaurantId: number,
+    orderId: number,
+  ): Promise<RestaurantOrder> {
+    return forRestaurant(
+      await this.perform(action, orderId, {
+        by: 'owner',
+        userId: ownerId,
+        restaurantId,
+      }),
+    );
+  }
+
+  /** Newest first. */
+  list(scope: OrderScope, query: ListAllOrders): Promise<Page<Order>> {
+    return this.orders.list(scope, query);
+  }
+
+  /** 404 when the order is missing or outside the scope. */
+  async get(id: number, scope: OrderScope): Promise<Order> {
+    const order = await this.orders.findOne(id, scope);
+    if (!order) throw new NotFoundException('Order not found');
+    return order;
+  }
+}
+
+/** Keeps only the fields in the schema, so the address is left out. */
+const forRestaurant = (order: Order): RestaurantOrder =>
+  restaurantOrderSchema.parse(order);

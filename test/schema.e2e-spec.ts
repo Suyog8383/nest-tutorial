@@ -52,6 +52,15 @@ describe('Database rules', () => {
     );
   });
 
+  it('refuses a quantity below 0', async () => {
+    const restaurantId = await addRestaurant(db, {
+      ownerId: await addOwner(db),
+    });
+    expect(await errorCode(addDish(db, { restaurantId, quantity: -1 }))).toBe(
+      '23514',
+    );
+  });
+
   it('refuses two dishes with one name in a restaurant', async () => {
     const restaurantId = await addRestaurant(db, {
       ownerId: await addOwner(db),

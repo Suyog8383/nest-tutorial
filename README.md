@@ -2,7 +2,7 @@
 
 The backend of a food delivery app, built with NestJS and PostgreSQL to learn backend development one phase at a time.
 
-**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Orders, payments and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Payments, live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -35,7 +35,9 @@ The seed creates these accounts, all with the password `local-dev-password`. It 
 
 ## Try it
 
-Log in as an owner:
+**In the browser:** open <http://localhost:3000/docs>. Call `POST /auth/token` with an example account, copy the `accessToken`, and paste it under **Authorize**. The page exists only when `API_DOCS=true` is in `.env`.
+
+**In the terminal:** log in as an owner:
 
 ```bash
 curl localhost:3000/auth/token \
@@ -76,10 +78,24 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `GET /restaurants/:id/menu` | anyone | The menu of an approved restaurant |
 | `GET /me/restaurants`, `GET /me/restaurants/:id/menu` | owner | Your restaurants, pending ones included |
 | `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
-| `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable` |
+| `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable`, `quantity` (left out or `null`: no limit) |
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
+| `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
+| `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
+| `POST /orders/:id/cancel` | customer | Cancel an order the restaurant hasn't accepted yet |
+| `GET /restaurants/:id/orders?status=paid` | owner | Your restaurant's orders by status, oldest first |
+| `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
+| `POST /restaurants/:id/orders/:orderId/reject` | owner | Reject a paid order |
+| `POST /restaurants/:id/orders/:orderId/ready` | owner | The food is ready to pick up |
+| `GET /deliveries/available?city=pune` | driver | Ready orders without a driver, at most 50, longest waiting first; no address yet |
+| `POST /deliveries/:orderId/claim` | driver | Take an order; one at a time |
+| `POST /deliveries/:orderId/pick-up` | driver | You have the food |
+| `POST /deliveries/:orderId/deliver` | driver | The customer has the food |
+| `GET /me/deliveries` | driver | Your deliveries, newest first |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
+| `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first |
+| `POST /admin/orders/:id/mark-paid` | admin | Mark an order paid, until real payments arrive in phase 4 |
 
 | Status | Meaning |
 |---|---|
@@ -87,10 +103,53 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 401 | Not logged in, or a wrong or expired token |
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
-| 409 | The email or dish name is already taken |
+| 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
-Login allows 5 attempts per email and 30 per IP address every 15 minutes. Restarting the app resets the counts.
+Rate limits, per IP address:
+
+| Request | Limit |
+|---|---|
+| Log in | 5 per email and 30 in total, every 15 minutes; successful logins count too |
+| Sign up | 10 per hour |
+| Everything else | 100 per minute for each endpoint |
+
+Restarting the app resets the counts.
+
+### An order's life
+
+```
+pending_payment ──→ paid ──→ accepted ──→ ready ──→ picked_up ──→ delivered
+       │             ├→ rejected   (restaurant)
+       └→ cancelled ←┘             (customer)
+```
+
+Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu. Refunds come with payments in phase 4.
+
+To follow one order, log in as each person and keep the tokens:
+
+```bash
+login() {
+  curl -s localhost:3000/auth/token -H 'content-type: application/json' \
+    -d "{\"email\":\"$1@example.com\",\"password\":\"local-dev-password\"}" |
+    node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken'
+}
+CUSTOMER=$(login customer); ADMIN=$(login admin); OWNER=$(login owner1); DRIVER=$(login driver)
+
+curl localhost:3000/orders -H "Authorization: Bearer $CUSTOMER" \
+  -H 'content-type: application/json' \
+  -d '{"restaurantId":1,"items":[{"dishId":4,"quantity":2}],"deliveryAddress":"1 Example Street, Pune"}'
+
+ORDER='paste the id here'
+curl -X POST localhost:3000/admin/orders/$ORDER/mark-paid -H "Authorization: Bearer $ADMIN"
+curl -X POST localhost:3000/restaurants/1/orders/$ORDER/accept -H "Authorization: Bearer $OWNER"
+curl -X POST localhost:3000/restaurants/1/orders/$ORDER/ready -H "Authorization: Bearer $OWNER"
+curl -X POST localhost:3000/deliveries/$ORDER/claim -H "Authorization: Bearer $DRIVER"
+curl -X POST localhost:3000/deliveries/$ORDER/pick-up -H "Authorization: Bearer $DRIVER"
+curl -X POST localhost:3000/deliveries/$ORDER/deliver -H "Authorization: Bearer $DRIVER"
+```
+
+The seed also adds one `paid`, one `accepted` and one `ready` order.
 
 ### List restaurants
 
@@ -125,7 +184,7 @@ curl 'localhost:3000/restaurants/1/menu'
 {
   "restaurant": { "id": 1, "name": "Pune Kitchen 1", "city": "Pune" },
   "dishes": [
-    { "id": 1, "name": "Butter Naan", "pricePaise": 4500, "isAvailable": true }
+    { "id": 1, "name": "Butter Naan", "pricePaise": 4500, "isAvailable": true, "quantity": null }
   ]
 }
 ```

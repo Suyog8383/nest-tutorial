@@ -113,7 +113,7 @@ describe('Restaurants', () => {
   });
 
   describe('GET /restaurants/:id/menu', () => {
-    it('returns the restaurant and its dishes ordered by name', async () => {
+    it('returns the restaurant and its dishes with quantities, ordered by name', async () => {
       const id = await addRestaurant(db, { ownerId, name: 'Open Kitchen' });
       const thali = await addDish(db, {
         restaurantId: id,
@@ -125,6 +125,7 @@ describe('Restaurants', () => {
         restaurantId: id,
         name: 'Biryani',
         pricePaise: 24900,
+        quantity: 5,
       });
 
       const { body } = await get(`/restaurants/${id}/menu`).expect(200);
@@ -137,8 +138,15 @@ describe('Restaurants', () => {
             name: 'Biryani',
             pricePaise: 24900,
             isAvailable: true,
+            quantity: 5,
           },
-          { id: thali, name: 'Thali', pricePaise: 18000, isAvailable: false },
+          {
+            id: thali,
+            name: 'Thali',
+            pricePaise: 18000,
+            isAvailable: false,
+            quantity: null,
+          },
         ],
       });
     });

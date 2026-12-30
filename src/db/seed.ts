@@ -3,7 +3,14 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { envSchema } from '../config/env.js';
 import type { User } from '../users/user.js';
-import { dishes, refreshTokens, restaurants, users } from './schema.js';
+import {
+  dishes,
+  orderItems,
+  orders,
+  refreshTokens,
+  restaurants,
+  users,
+} from './schema.js';
 import { assertLocalDatabase } from './seed-guard.js';
 
 /** For every example account. Safe only because the seed refuses remote databases. */
@@ -29,8 +36,8 @@ const MENU = [
   { name: 'Butter Naan', pricePaise: 4500 },
   { name: 'Masala Dosa', pricePaise: 9900 },
   { name: 'Paneer Tikka', pricePaise: 22900 },
-  { name: 'Veg Biryani', pricePaise: 24900 },
-  { name: 'Mango Kulfi', pricePaise: 8000, isAvailable: false },
+  { name: 'Veg Biryani', pricePaise: 24900, quantity: 20 },
+  { name: 'Mango Kulfi', pricePaise: 8000, quantity: 0 },
 ];
 
 /** Deletes everything, then adds the same example data every time. */
@@ -41,10 +48,10 @@ async function seed(databaseUrl: string): Promise<void> {
   try {
     await db.transaction(async (tx) => {
       await tx.execute(
-        sql`truncate ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
+        sql`truncate ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
       );
 
-      const [, owner1, owner2] = await tx
+      const [, owner1, owner2, customer] = await tx
         .insert(users)
         .values(ACCOUNTS.map((account) => ({ ...account, passwordHash })))
         .returning({ id: users.id });
@@ -66,13 +73,38 @@ async function seed(databaseUrl: string): Promise<void> {
         ])
         .returning({ id: restaurants.id });
 
-      await tx
+      const [naan] = await tx
         .insert(dishes)
         .values(
           added.flatMap(({ id }) =>
             MENU.map((dish) => ({ ...dish, restaurantId: id })),
           ),
-        );
+        )
+        .returning();
+
+      // Two Butter Naan from the first restaurant, at three points in time.
+      const addedOrders = await tx
+        .insert(orders)
+        .values(
+          (['paid', 'accepted', 'ready'] as const).map((status) => ({
+            customerId: customer.id,
+            restaurantId: naan.restaurantId,
+            status,
+            totalPaise: naan.pricePaise * 2,
+            deliveryAddress: '1 Example Street, Pune',
+          })),
+        )
+        .returning({ id: orders.id });
+      await tx.insert(orderItems).values(
+        addedOrders.map(({ id }) => ({
+          orderId: id,
+          dishId: naan.id,
+          name: naan.name,
+          pricePaise: naan.pricePaise,
+          quantity: 2,
+          tookStock: false,
+        })),
+      );
     });
   } finally {
     await db.$client.end();

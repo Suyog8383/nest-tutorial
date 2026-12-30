@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "98e188b7-9a20-49c6-b710-700bd2df9366",
+  "prevIds": [
+    "540048e1-4e7b-47e2-86ff-da3b970416c8"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "dishes",
+        "quantity"
+      ],
+      "writes": [
+        "s|col|public.dishes.quantity",
+        "n|col|public.dishes.quantity",
+        "e|col|public.dishes.quantity"
+      ],
+      "reads": [
+        "n|tbl|public.dishes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "dishes"
+      ],
+      "writes": [
+        "s|ck|public.dishes.dishes_quantity_not_negative",
+        "n|ck|public.dishes.dishes_quantity_not_negative",
+        "e|ck|public.dishes.dishes_quantity_not_negative",
+        "n|con|public.dishes.dishes_quantity_not_negative"
+      ],
+      "reads": [
+        "n|tbl|public.dishes",
+        "n|sch|public",
+        "n|col|public.dishes.quantity"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dishes",
+        "name": "quantity",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dishes",
+        "name": "dishes_quantity_not_negative",
+        "value": "\"quantity\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { refreshTokens, users } from '../src/db/schema.js';
+import { orders, refreshTokens, users } from '../src/db/schema.js';
 import { addUser, openTestDb, resetDb } from './support/db.js';
 import { TEST_DATABASE_URL } from './support/test-database-url.js';
 
@@ -10,7 +10,7 @@ describe('Seed', () => {
     await db.$client.end();
   });
 
-  it('ends old logins, because user ids start again from 1', async () => {
+  it('ends old logins and adds example orders', async () => {
     const userId = String(await addUser(db));
     const now = new Date();
     const later = new Date(now.getTime() + 60_000);
@@ -31,5 +31,12 @@ describe('Seed', () => {
     expect(await db.$count(users)).toBe(5);
     // Kept, this login would now belong to the new user 1: the admin.
     expect(await db.$count(refreshTokens)).toBe(0);
+
+    const added = await db.select({ status: orders.status }).from(orders);
+    expect(added.map((order) => order.status)).toEqual([
+      'paid',
+      'accepted',
+      'ready',
+    ]);
   });
 });

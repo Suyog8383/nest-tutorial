@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   dishes,
+  orderItems,
+  orders,
   refreshTokens,
   restaurants,
   users,
@@ -15,7 +17,7 @@ export function openTestDb() {
 
 export async function resetDb(db: NodePgDatabase): Promise<void> {
   await db.execute(
-    sql`truncate ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
+    sql`truncate ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
   );
 }
 
@@ -74,11 +76,46 @@ export async function addDish(
     name?: string;
     pricePaise?: number;
     isAvailable?: boolean;
+    quantity?: number | null;
   },
 ): Promise<number> {
   const [row] = await db
     .insert(dishes)
     .values({ name: 'Biryani', pricePaise: 24900, ...values })
     .returning({ id: dishes.id });
+  return row.id;
+}
+
+export async function addOrder(
+  db: NodePgDatabase,
+  {
+    items = [{}],
+    ...order
+  }: {
+    customerId: number;
+    restaurantId: number;
+    status?: (typeof orders.$inferInsert)['status'];
+    driverId?: number;
+    items?: Partial<Omit<typeof orderItems.$inferInsert, 'orderId'>>[];
+  },
+): Promise<number> {
+  const lines = items.map((item) => ({
+    name: 'Biryani',
+    pricePaise: 24900,
+    quantity: 1,
+    tookStock: false,
+    ...item,
+  }));
+  const [row] = await db
+    .insert(orders)
+    .values({
+      ...order,
+      deliveryAddress: '1 Test Street',
+      totalPaise: lines.reduce((sum, l) => sum + l.pricePaise * l.quantity, 0),
+    })
+    .returning({ id: orders.id });
+  await db
+    .insert(orderItems)
+    .values(lines.map((line) => ({ ...line, orderId: row.id })));
   return row.id;
 }

@@ -11,6 +11,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
 import { throttling } from './config/throttling.js';
+import { DeliveriesModule } from './deliveries/deliveries.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -58,6 +60,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthorizationModule.forRoot(),
     AuthModule,
     RestaurantsModule,
+    OrdersModule,
+    DeliveriesModule,
   ],
   providers: [
     // Runs before the login check, so guessed tokens count too.
