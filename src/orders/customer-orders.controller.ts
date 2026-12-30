@@ -9,9 +9,11 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { Idempotent } from '@nestjs/idempotency';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiHeader,
   ApiOkResponse,
 } from '@nestjs/swagger';
 import { idSchema, pageOf, pageSchema } from '../common/page.js';
@@ -29,7 +31,15 @@ import { OrdersService } from './orders.service.js';
 export class CustomerOrdersController {
   constructor(private readonly orders: OrdersService) {}
 
+  /** The same key gets the same answer again, so a retry is safe. */
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      'A new random id for each order. Send the same one when you retry.',
+  })
   @ApiCreatedResponse({ standardSchema: orderSchema })
+  @Idempotent({ required: true })
   @Post()
   place(
     @CurrentUser() user: User,

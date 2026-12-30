@@ -5,8 +5,10 @@ import { envSchema } from '../config/env.js';
 import type { User } from '../users/user.js';
 import {
   dishes,
+  idempotencyKeys,
   orderItems,
   orders,
+  payments,
   refreshTokens,
   restaurants,
   users,
@@ -48,7 +50,8 @@ async function seed(databaseUrl: string): Promise<void> {
   try {
     await db.transaction(async (tx) => {
       await tx.execute(
-        sql`truncate ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
+        // Ids start again from 1, so nothing that names an old id may stay.
+        sql`truncate ${idempotencyKeys}, ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
       );
 
       const [, owner1, owner2, customer] = await tx
@@ -94,7 +97,7 @@ async function seed(databaseUrl: string): Promise<void> {
             deliveryAddress: '1 Example Street, Pune',
           })),
         )
-        .returning({ id: orders.id });
+        .returning({ id: orders.id, totalPaise: orders.totalPaise });
       await tx.insert(orderItems).values(
         addedOrders.map(({ id }) => ({
           orderId: id,
@@ -103,6 +106,16 @@ async function seed(databaseUrl: string): Promise<void> {
           pricePaise: naan.pricePaise,
           quantity: 2,
           tookStock: false,
+        })),
+      );
+      // The fake provider doesn't know these payments, so it refuses to refund
+      // them: an example for GET /admin/failed-refunds.
+      await tx.insert(payments).values(
+        addedOrders.map(({ id, totalPaise }) => ({
+          orderId: id,
+          providerPaymentId: `pay_example_${id}`,
+          amountPaise: totalPaise,
+          status: 'succeeded' as const,
         })),
       );
     });

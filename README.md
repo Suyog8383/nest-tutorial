@@ -2,7 +2,7 @@
 
 The backend of a food delivery app, built with NestJS and PostgreSQL to learn backend development one phase at a time.
 
-**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Payments, live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -11,16 +11,28 @@ You need Node.js and Docker.
 ```bash
 cp -n .env.example .env   # your settings; -n keeps an existing .env
 openssl rand -base64 32   # paste the result into .env as JWT_SECRET
+echo "whsec_$(openssl rand -base64 32)"   # and this one as PAYMENTS_WEBHOOK_SECRET
 npm install
 npm run db:up             # start PostgreSQL in Docker, on port 5433
 npm run db:migrate        # create the tables
 npm run db:seed           # delete all data, then add example data
 npm run start:dev         # http://localhost:3000
+npm run provider          # in a second terminal: a fake payment provider
 ```
+
+Restart `npm run provider` each time you seed: order ids start again from 1, and it would still remember payments of the old orders.
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
 `npm run db:down` stops the database and keeps its data.
+
+The payment settings in `.env`:
+
+| Setting | Meaning |
+|---|---|
+| `PAYMENTS_API_URL`, `PAYMENTS_API_KEY` | Where the provider is, and our key for it |
+| `PAYMENTS_WEBHOOK_SECRET` | Checks that a message really comes from the provider |
+| `OUTBOX_RELAY` | `on` sends waiting refunds; with `off` they stay in the database |
 
 ### Example accounts
 
@@ -80,9 +92,12 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
 | `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable`, `quantity` (left out or `null`: no limit) |
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
-| `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
+| `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress`. Needs an `Idempotency-Key` header |
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
+| `POST /orders/:id/payment` | customer | Get the provider's page to pay for an order |
+| `GET /orders/:id/payments` | customer | An order's payments, and their refunds |
 | `POST /orders/:id/cancel` | customer | Cancel an order the restaurant hasn't accepted yet |
+| `POST /webhooks/payments` | the payment provider | Hear about a payment; needs the provider's signature |
 | `GET /restaurants/:id/orders?status=paid` | owner | Your restaurant's orders by status, oldest first |
 | `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
 | `POST /restaurants/:id/orders/:orderId/reject` | owner | Reject a paid order |
@@ -94,16 +109,19 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `GET /me/deliveries` | driver | Your deliveries, newest first |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
-| `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first |
-| `POST /admin/orders/:id/mark-paid` | admin | Mark an order paid, until real payments arrive in phase 4 |
+| `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first, with the customer, the driver and the last change |
+| `GET /admin/failed-refunds` | admin | Refunds that were given up, and why; at most 50, newest first |
+| `POST /admin/failed-refunds/:id/retry` | admin | Try a refund again, 30 more times |
 
 | Status | Meaning |
 |---|---|
 | 400 | The request is not valid |
-| 401 | Not logged in, or a wrong or expired token |
+| 401 | Not logged in, a wrong or expired token, or a webhook with a wrong signature |
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
 | 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |
+| 422 | This `Idempotency-Key` was already used for another request |
+| 502, 504 | The payment provider failed or didn't answer; try again |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
 Rate limits, per IP address:
@@ -116,6 +134,21 @@ Rate limits, per IP address:
 
 Restarting the app resets the counts.
 
+### Retrying an order safely
+
+`POST /orders` needs an `Idempotency-Key` header, so a lost answer or a second tap doesn't make two orders. The app makes a random key when the customer taps "Place order", and sends the same key when it retries. For 24 hours, the same key gets:
+
+| Situation | Answer |
+|---|---|
+| The first request finished | The first answer again, also when it was a 400, 404 or 409, with `Idempotent-Replayed: true` |
+| The first request is still running | 409 with the code `IDEMPOTENCY_KEY_IN_USE`; try again after `Retry-After` seconds |
+| The first request failed with a 5xx | It runs again |
+| The request is different | 422 |
+
+After fixing the problem, such as a dish that was sold out, send a new key.
+
+One gap is left: if the server crashes after saving the order but before saving its answer, a retry makes a second, unpaid order.
+
 ### An order's life
 
 ```
@@ -124,7 +157,7 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
        └→ cancelled ←┘             (customer)
 ```
 
-Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu. Refunds come with payments in phase 4.
+Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 
 To follow one order, log in as each person and keep the tokens:
 
@@ -134,14 +167,16 @@ login() {
     -d "{\"email\":\"$1@example.com\",\"password\":\"local-dev-password\"}" |
     node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken'
 }
-CUSTOMER=$(login customer); ADMIN=$(login admin); OWNER=$(login owner1); DRIVER=$(login driver)
+CUSTOMER=$(login customer); OWNER=$(login owner1); DRIVER=$(login driver)
 
 curl localhost:3000/orders -H "Authorization: Bearer $CUSTOMER" \
+  -H "Idempotency-Key: $(uuidgen)" \
   -H 'content-type: application/json' \
   -d '{"restaurantId":1,"items":[{"dishId":4,"quantity":2}],"deliveryAddress":"1 Example Street, Pune"}'
 
 ORDER='paste the id here'
-curl -X POST localhost:3000/admin/orders/$ORDER/mark-paid -H "Authorization: Bearer $ADMIN"
+curl -X POST localhost:3000/orders/$ORDER/payment -H "Authorization: Bearer $CUSTOMER"
+# Open the checkoutUrl in a browser and press Pay (needs npm run provider). Then:
 curl -X POST localhost:3000/restaurants/1/orders/$ORDER/accept -H "Authorization: Bearer $OWNER"
 curl -X POST localhost:3000/restaurants/1/orders/$ORDER/ready -H "Authorization: Bearer $OWNER"
 curl -X POST localhost:3000/deliveries/$ORDER/claim -H "Authorization: Bearer $DRIVER"
@@ -150,6 +185,43 @@ curl -X POST localhost:3000/deliveries/$ORDER/deliver -H "Authorization: Bearer 
 ```
 
 The seed also adds one `paid`, one `accepted` and one `ready` order.
+
+### Payments and refunds
+
+```
+Customer            Our API               Provider
+   │ POST /orders/7/payment                  │
+   │──────────────────▶│ create payment      │
+   │                   │────────────────────▶│
+   │◀── checkoutUrl ───│◀────────────────────│
+   │ pays on the provider's page             │
+   │────────────────────────────────────────▶│
+   │                   │◀── signed webhook ──│   order 7 is paid
+```
+
+The card number never reaches us. When a paid order is cancelled or rejected, the refund is saved in the same transaction and sent right after. A payment that arrives too late, or with the wrong amount, is refunded too.
+
+To see a refund, place and pay an order as above, but don't accept it. Then:
+
+```bash
+curl -X POST localhost:3000/orders/$ORDER/cancel -H "Authorization: Bearer $CUSTOMER"
+curl localhost:3000/orders/$ORDER/payments -H "Authorization: Bearer $CUSTOMER"
+```
+
+The payment is `refund_pending`, and about a second later `refunded`.
+
+**When the provider doesn't answer:** pay another order, then freeze the provider with Ctrl+Z in its terminal. Cancelling still answers at once, and the payment stays `refund_pending`. Type `fg` to wake the provider up, and the refund arrives at the next try. Don't stop it with Ctrl+C: it forgets its payments, and a real provider doesn't.
+
+**When the provider refuses:** reject the seeded `paid` order. The fake provider doesn't know its payment, so an admin finds it in the list:
+
+```bash
+ADMIN=$(login admin)
+curl -X POST localhost:3000/restaurants/1/orders/1/reject -H "Authorization: Bearer $OWNER"
+curl localhost:3000/admin/failed-refunds -H "Authorization: Bearer $ADMIN"
+curl -X POST localhost:3000/admin/failed-refunds/PASTE_ID_HERE/retry -H "Authorization: Bearer $ADMIN"
+```
+
+Here a retry fails again. After a real outage, it works.
 
 ### List restaurants
 

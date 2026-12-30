@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -46,6 +47,7 @@ describe('Customer orders', () => {
     request(app.getHttpServer())
       [method](path)
       .set('Authorization', `Bearer ${as}`)
+      .set('Idempotency-Key', randomUUID())
       .send(body);
   const place = (items: object[], changes: object = {}) =>
     send('post', '/orders', {
@@ -74,7 +76,7 @@ describe('Customer orders', () => {
 
     expect(body).toEqual({
       id: 1,
-      restaurant: { id: restaurantId, name: 'Test Kitchen' },
+      restaurant: { id: restaurantId, name: 'Test Kitchen', city: 'Pune' },
       status: 'pending_payment',
       items: [
         { dishId: biryani, name: 'Biryani', pricePaise: 24900, quantity: 1 },

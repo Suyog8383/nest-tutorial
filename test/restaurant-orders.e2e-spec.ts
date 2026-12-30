@@ -77,7 +77,7 @@ describe('Restaurant orders', () => {
       items: [
         {
           id: first,
-          restaurant: { id: restaurantId, name: 'Test Kitchen' },
+          restaurant: { id: restaurantId, name: 'Test Kitchen', city: 'Pune' },
           status: 'paid',
           items: [
             { dishId: null, name: 'One', pricePaise: 24900, quantity: 1 },

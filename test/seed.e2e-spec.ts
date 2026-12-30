@@ -1,4 +1,11 @@
-import { orders, refreshTokens, users } from '../src/db/schema.js';
+import { sql } from 'drizzle-orm';
+import {
+  idempotencyKeys,
+  orders,
+  payments,
+  refreshTokens,
+  users,
+} from '../src/db/schema.js';
 import { addUser, openTestDb, resetDb } from './support/db.js';
 import { TEST_DATABASE_URL } from './support/test-database-url.js';
 
@@ -10,7 +17,7 @@ describe('Seed', () => {
     await db.$client.end();
   });
 
-  it('ends old logins and adds example orders', async () => {
+  it('forgets everything old, and adds paid example orders', async () => {
     const userId = String(await addUser(db));
     const now = new Date();
     const later = new Date(now.getTime() + 60_000);
@@ -23,6 +30,19 @@ describe('Seed', () => {
       familyExpiresAt: later,
     });
 
+    await db.insert(idempotencyKeys).values({
+      keyHash: 'old-key-hash',
+      key: `${userId}:old-key`,
+      fingerprint: 'old-request',
+      expiresAt: later.getTime(),
+    });
+    await db.execute(sql`
+      insert into nest_outbox.messages (id, topic, payload, headers, created_at, available_at)
+      values ('old-refund', 'payment.refund', '{"paymentId": 1}', '{}', 0, 0)`);
+    await db.execute(sql`
+      insert into nest_outbox.inbox (consumer, message_id, processed_at)
+      values ('payments', 'old-event', 0)`);
+
     // The script runs when it is imported, on the database set here.
     vi.stubEnv('DATABASE_URL', TEST_DATABASE_URL);
     vi.stubEnv('ALLOW_DB_RESET', 'true');
@@ -32,11 +52,32 @@ describe('Seed', () => {
     // Kept, this login would now belong to the new user 1: the admin.
     expect(await db.$count(refreshTokens)).toBe(0);
 
+    // Kept, this key would give the new user 1 an order that is gone, and this
+    // refund would take the money of the new payment 1.
+    expect(await db.$count(idempotencyKeys)).toBe(0);
+    expect(await db.$count(sql`nest_outbox.messages`)).toBe(0);
+    expect(await db.$count(sql`nest_outbox.inbox`)).toBe(0);
+
     const added = await db.select({ status: orders.status }).from(orders);
     expect(added.map((order) => order.status)).toEqual([
       'paid',
       'accepted',
       'ready',
     ]);
+    const paid = await db
+      .select({
+        orderId: payments.orderId,
+        amountPaise: payments.amountPaise,
+        status: payments.status,
+      })
+      .from(payments)
+      .orderBy(payments.orderId);
+    expect(paid).toEqual(
+      [1, 2, 3].map((orderId) => ({
+        orderId,
+        amountPaise: 9000,
+        status: 'succeeded',
+      })),
+    );
   });
 });

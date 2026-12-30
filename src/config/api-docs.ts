@@ -20,6 +20,15 @@ export function setupApiDocs(app: INestApplication): void {
     .setDescription(DESCRIPTION)
     .setVersion('1.0')
     .addBearerAuth()
+    .addApiKey(
+      {
+        type: 'apiKey',
+        in: 'header',
+        name: 'webhook-signature',
+        description: 'Only the payment provider can make this signature.',
+      },
+      'webhook-signature',
+    )
     .build();
   SwaggerModule.setup(
     'docs',

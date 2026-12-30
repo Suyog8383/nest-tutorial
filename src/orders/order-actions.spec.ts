@@ -37,7 +37,7 @@ describe('Order actions', () => {
 
   it('returns stock exactly when the food will not be eaten', () => {
     const returning = Object.values(ORDER_ACTIONS)
-      .filter((action) => action.returnsStock)
+      .filter((action) => action.givesBack)
       .map((action) => action.to);
 
     expect(returning.toSorted()).toEqual(['cancelled', 'rejected']);

@@ -1,3 +1,4 @@
+import type { IdempotencyStoredPayload } from '@nestjs/idempotency';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -5,6 +6,7 @@ import {
   check,
   index,
   integer,
+  json,
   jsonb,
   pgEnum,
   pgTable,
@@ -35,6 +37,12 @@ export const orderStatus = pgEnum('order_status', [
   'picked_up',
   'delivered',
   'cancelled',
+]);
+
+export const paymentStatus = pgEnum('payment_status', [
+  'succeeded',
+  'refund_pending',
+  'refunded',
 ]);
 
 export const users = pgTable(
@@ -170,6 +178,33 @@ export const orderItems = pgTable(
 );
 
 /**
+ * Money we received. A payment that can't pay for its order is saved too, so
+ * it can be refunded: that's why one order may have several.
+ */
+export const payments = pgTable(
+  'payments',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'restrict' }),
+    /** Unique, so one payment can't be saved twice. */
+    providerPaymentId: text('provider_payment_id').notNull().unique(),
+    /** Whole paise. */
+    amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
+    status: paymentStatus().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('payments_amount_positive', sql`${t.amountPaise} > 0`),
+    index('payments_order_id_idx').on(t.orderId),
+  ],
+);
+
+/**
  * One row per refresh token. A login and every token that replaces its first
  * one form a "family", so a stolen token can end the whole login.
  */
@@ -196,4 +231,27 @@ export const refreshTokens = pgTable(
     index('refresh_tokens_user_id_idx').on(t.userId),
     index('refresh_tokens_family_expires_at_idx').on(t.familyExpiresAt),
   ],
+);
+
+/**
+ * One row per `Idempotency-Key` a client sent: a lock while the request runs,
+ * then its answer. An expired row counts as free.
+ */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    /** SHA-256 of the key: a long key doesn't fit in an index. */
+    keyHash: text('key_hash').primaryKey(),
+    /** The user's id and the key the client sent. */
+    key: text().notNull(),
+    /** A hash of the request, to notice another request with the same key. */
+    fingerprint: text().notNull(),
+    /** Which try holds the lock. Null when there is an answer. */
+    owner: text(),
+    /** `json`, because `jsonb` refuses the character U+0000. */
+    response: json().$type<IdempotencyStoredPayload>(),
+    /** Epoch milliseconds. */
+    expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('idempotency_keys_expires_at_idx').on(t.expiresAt)],
 );

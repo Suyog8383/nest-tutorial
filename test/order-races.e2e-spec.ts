@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -45,6 +46,7 @@ describe('Orders at the same moment', () => {
     const { status } = await request(app.getHttpServer())
       .post('/orders')
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', randomUUID())
       .send({ restaurantId, items, deliveryAddress: '1 Test Street' });
     return status;
   };

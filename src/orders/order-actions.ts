@@ -14,47 +14,49 @@ export type OrderScope =
   | { by: 'customer'; userId: number }
   | { by: 'owner'; userId: number; restaurantId: number }
   | { by: 'driver'; userId: number }
-  | { by: 'admin' };
+  /** Reaches an order only with a payment of exactly its total. */
+  | { by: 'provider'; amountPaise: number };
 
 type Rule = {
   by: OrderScope['by'];
   from: OrderStatus[];
   to: OrderStatus;
-  returnsStock: boolean;
+  /** Returns the dishes to the menu and the money to the customer. */
+  givesBack: boolean;
 };
 
 /** Every allowed status change. A change that isn't here can't happen. */
 export const ORDER_ACTIONS: Record<OrderAction, Rule> = {
   markPaid: {
-    by: 'admin',
+    by: 'provider',
     from: ['pending_payment'],
     to: 'paid',
-    returnsStock: false,
+    givesBack: false,
   },
   cancel: {
     by: 'customer',
     from: ['pending_payment', 'paid'],
     to: 'cancelled',
-    returnsStock: true,
+    givesBack: true,
   },
-  accept: { by: 'owner', from: ['paid'], to: 'accepted', returnsStock: false },
-  reject: { by: 'owner', from: ['paid'], to: 'rejected', returnsStock: true },
+  accept: { by: 'owner', from: ['paid'], to: 'accepted', givesBack: false },
+  reject: { by: 'owner', from: ['paid'], to: 'rejected', givesBack: true },
   markReady: {
     by: 'owner',
     from: ['accepted'],
     to: 'ready',
-    returnsStock: false,
+    givesBack: false,
   },
   pickUp: {
     by: 'driver',
     from: ['ready'],
     to: 'picked_up',
-    returnsStock: false,
+    givesBack: false,
   },
   deliver: {
     by: 'driver',
     from: ['picked_up'],
     to: 'delivered',
-    returnsStock: false,
+    givesBack: false,
   },
 };

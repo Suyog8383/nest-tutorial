@@ -6,6 +6,8 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page } from '../common/page.js';
+import type { Tx } from '../db/transaction.js';
+import { RefundsService } from '../payments/refunds.service.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
@@ -13,6 +15,7 @@ import type { OrderAction, OrderScope } from './order-actions.js';
 import { OrdersRepository } from './orders.repository.js';
 import { restaurantOrderSchema } from './orders.schemas.js';
 import type {
+  AdminOrder,
   ListAllOrders,
   ListRestaurantOrders,
   Order,
@@ -27,26 +30,31 @@ export class OrdersService {
     private readonly orders: OrdersRepository,
     private readonly stock: StockService,
     private readonly restaurants: RestaurantsService,
+    private readonly refunds: RefundsService,
   ) {}
 
-  /** All or nothing: any error undoes the taken stock and the order. */
+  /**
+   * All or nothing: any error undoes the taken stock and the order. That
+   * includes reading the order back. After an error the customer tries again
+   * with the same key, so an order that stayed would become a second one.
+   */
   async place(
     customerId: number,
     { restaurantId, items, deliveryAddress }: PlaceOrder,
   ): Promise<Order> {
-    const id = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const lines = await this.stock.take(tx, restaurantId, items);
       const totalPaise = lines.reduce(
         (sum, line) => sum + line.pricePaise * line.quantity,
         0,
       );
-      return this.orders.create(
+      const id = await this.orders.create(
         tx,
         { customerId, restaurantId, deliveryAddress, totalPaise },
         lines,
       );
+      return this.get(id, { by: 'customer', userId: customerId }, tx);
     });
-    return this.get(id, { by: 'customer', userId: customerId });
   }
 
   /**
@@ -58,14 +66,17 @@ export class OrdersService {
     id: number,
     scope: OrderScope,
   ): Promise<Order> {
-    const { by, from, to, returnsStock } = ORDER_ACTIONS[action];
+    const { by, from, to, givesBack } = ORDER_ACTIONS[action];
     if (scope.by !== by) {
       throw new Error(`${action} is for ${by}, not ${scope.by}`);
     }
 
     const isChanged = await this.db.transaction(async (tx) => {
       const changed = await this.orders.changeStatus(tx, id, scope, from, to);
-      if (changed && returnsStock) await this.stock.giveBack(tx, id);
+      if (changed && givesBack) {
+        await this.refunds.refundOrder(tx, id);
+        await this.stock.giveBack(tx, id);
+      }
       return changed;
     });
 
@@ -77,6 +88,21 @@ export class OrdersService {
       );
     }
     return order;
+  }
+
+  /**
+   * Marks an unpaid order paid, in the transaction that saves the payment.
+   * False when this payment can't pay for it: the order isn't waiting for a
+   * payment any more, or the amount isn't its total.
+   */
+  markPaid(tx: Tx, id: number, amountPaise: number): Promise<boolean> {
+    const { from, to } = ORDER_ACTIONS.markPaid;
+    const scope: OrderScope = { by: 'provider', amountPaise };
+    return this.orders.changeStatus(tx, id, scope, from, to);
+  }
+
+  exists(tx: Tx, id: number): Promise<boolean> {
+    return this.orders.exists(tx, id);
   }
 
   async listForRestaurant(
@@ -109,9 +135,13 @@ export class OrdersService {
     return this.orders.list(scope, query);
   }
 
+  listForAdmin(query: ListAllOrders): Promise<Page<AdminOrder>> {
+    return this.orders.listForAdmin(query);
+  }
+
   /** 404 when the order is missing or outside the scope. */
-  async get(id: number, scope: OrderScope): Promise<Order> {
-    const order = await this.orders.findOne(id, scope);
+  async get(id: number, scope: OrderScope, tx?: Tx): Promise<Order> {
+    const order = await this.orders.findOne(id, scope, tx);
     if (!order) throw new NotFoundException('Order not found');
     return order;
   }

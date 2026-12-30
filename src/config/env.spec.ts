@@ -4,6 +4,9 @@ const valid = {
   APP_ENV: 'dev',
   DATABASE_URL: 'postgres://u:p@localhost:5433/db',
   JWT_SECRET: 'x'.repeat(32),
+  PAYMENTS_API_URL: 'http://localhost:4000',
+  PAYMENTS_API_KEY: 'example',
+  PAYMENTS_WEBHOOK_SECRET: 'whsec_ZXhhbXBsZSBvbmx5LCBub3QgYSByZWFsIG9uZQ==',
 };
 
 describe('envSchema', () => {
@@ -11,6 +14,7 @@ describe('envSchema', () => {
     expect(envSchema.parse(valid)).toMatchObject({
       PORT: 3000,
       NODE_ENV: 'development',
+      OUTBOX_RELAY: 'on',
     });
   });
 
@@ -27,13 +31,25 @@ describe('envSchema', () => {
     expect(read('true')).toBe(true);
   });
 
+  it('refuses a webhook secret that does not start with whsec_', () => {
+    const PAYMENTS_WEBHOOK_SECRET = 'ZXhhbXBsZSBvbmx5LCBub3QgYSByZWFsIG9uZQ==';
+
+    expect(
+      envSchema.safeParse({ ...valid, PAYMENTS_WEBHOOK_SECRET }).success,
+    ).toBe(false);
+  });
+
   it.each([
     { ...valid, APP_ENV: 'production' },
     { ...valid, API_DOCS: 'yes' },
+    { ...valid, OUTBOX_RELAY: 'yes' },
     { ...valid, DATABASE_URL: 'mysql://localhost/db' },
     { ...valid, PORT: '70000' },
     { ...valid, JWT_SECRET: undefined },
     { ...valid, JWT_SECRET: 'x'.repeat(31) },
+    { ...valid, PAYMENTS_API_URL: 'ftp://localhost' },
+    { ...valid, PAYMENTS_API_KEY: '' },
+    { ...valid, PAYMENTS_WEBHOOK_SECRET: undefined },
     { APP_ENV: 'dev' },
   ])('rejects %j', (env) => {
     expect(envSchema.safeParse(env).success).toBe(false);
