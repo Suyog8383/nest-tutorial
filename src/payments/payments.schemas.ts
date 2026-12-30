@@ -38,4 +38,25 @@ export const paymentEventSchema = z.object({
 
 export type PaymentEvent = z.infer<typeof paymentEventSchema>;
 
+/** The id of the message that asked for the refund. */
+export const failedRefundIdSchema = z.uuid();
+
+export const failedRefundSchema = z.object({
+  id: failedRefundIdSchema,
+  paymentId: idSchema,
+  orderId: idSchema,
+  amountPaise: z.int().positive(),
+  /** Why the last try failed. */
+  error: z.string(),
+  failedAt: z.iso.datetime(),
+});
+
+export const failedRefundListSchema = z.object({
+  items: z.array(failedRefundSchema),
+});
+
+export type FailedRefund = z.infer<typeof failedRefundSchema>;
+
+export const retryingSchema = z.object({ retrying: z.literal(true) });
+
 export const receivedSchema = z.object({ received: z.literal(true) });

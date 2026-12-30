@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { payments } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
@@ -64,6 +64,21 @@ export class PaymentsRepository {
       .update(payments)
       .set({ status: 'refunded', refundedAt: sql`now()` })
       .where(and(eq(payments.id, id), eq(payments.status, 'refund_pending')));
+  }
+
+  /** The orders and amounts of these payments, by payment id. */
+  async findMany(
+    ids: number[],
+  ): Promise<Map<number, { orderId: number; amountPaise: number }>> {
+    const rows = await this.db
+      .select({
+        id: payments.id,
+        orderId: payments.orderId,
+        amountPaise: payments.amountPaise,
+      })
+      .from(payments)
+      .where(inArray(payments.id, ids));
+    return new Map(rows.map(({ id, ...payment }) => [id, payment]));
   }
 
   /** Newest first. */

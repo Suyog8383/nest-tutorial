@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpClientModule } from '@nestjs/http-client';
 import type { Env } from '../config/env.js';
+import { FailedRefundsController } from './failed-refunds.controller.js';
+import { PaymentPolicy } from './payment.policy.js';
 import { PaymentsRepository } from './payments.repository.js';
 import { ProviderClient } from './provider.client.js';
 import { RefundsHandler } from './refunds.handler.js';
@@ -24,7 +26,9 @@ import { RefundsService } from './refunds.service.js';
       }),
     }),
   ],
+  controllers: [FailedRefundsController],
   providers: [
+    PaymentPolicy,
     RefundsService,
     RefundsHandler,
     PaymentsRepository,

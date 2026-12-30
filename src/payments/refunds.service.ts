@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { Outbox } from '@nestjs/outbox';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Outbox, OutboxDeadLetters } from '@nestjs/outbox';
 import type { Tx } from '../db/transaction.js';
 import { PaymentsRepository } from './payments.repository.js';
+import type { FailedRefund } from './payments.schemas.js';
+import { errorForAdmin } from './refund-error.js';
 
 export const REFUND_TOPIC = 'payment.refund';
 export type RefundMessage = { paymentId: number };
@@ -16,6 +18,7 @@ export class RefundsService {
   constructor(
     private readonly payments: PaymentsRepository,
     private readonly outbox: Outbox<Tx>,
+    private readonly deadLetters: OutboxDeadLetters,
   ) {}
 
   /** Gives back what was paid for an order. Does nothing for an unpaid one. */
@@ -31,5 +34,38 @@ export class RefundsService {
       topic: REFUND_TOPIC,
       payload: { paymentId },
     });
+  }
+
+  /** Refunds that were given up, newest first, at most 50. */
+  async listFailed(): Promise<FailedRefund[]> {
+    const messages = await this.deadLetters.list({
+      topic: REFUND_TOPIC,
+      limit: 50,
+    });
+    const paymentIdOf = ({ payload }: { payload: unknown }) =>
+      (payload as RefundMessage).paymentId;
+    // One query for all payments, not one for each.
+    const payments = await this.payments.findMany(messages.map(paymentIdOf));
+    return messages.flatMap((message) => {
+      const paymentId = paymentIdOf(message);
+      const payment = payments.get(paymentId);
+      if (!payment) return [];
+      return {
+        id: message.id,
+        paymentId,
+        ...payment,
+        error: errorForAdmin(message.lastError),
+        failedAt: new Date(message.failedAt).toISOString(),
+      };
+    });
+  }
+
+  /** Puts the message back in the outbox, with 10 new tries. */
+  async retryFailed(id: string): Promise<void> {
+    const count = await this.deadLetters.requeue({
+      ids: [id],
+      topic: REFUND_TOPIC,
+    });
+    if (count === 0) throw new NotFoundException('Failed refund not found');
   }
 }

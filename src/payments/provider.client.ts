@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   HttpClient,
+  HttpResponseError,
   InjectHttpClient,
   toHttpException,
 } from '@nestjs/http-client';
@@ -41,17 +42,28 @@ export class ProviderClient {
   /**
    * Gives the whole payment back. Asked again for the same payment, the
    * provider refunds nothing more. One try: the outbox repeats it later.
+   * Also fine when the money already went back, for example by hand.
    */
   async refund(
     providerPaymentId: string,
     paymentId: number,
     signal: AbortSignal,
   ): Promise<void> {
-    await this.http.post('/v1/refunds', {
-      json: { paymentId: providerPaymentId },
-      headers: { 'idempotency-key': `refund-${paymentId}` },
-      retry: false,
-      signal,
-    });
+    try {
+      await this.http.post('/v1/refunds', {
+        json: { paymentId: providerPaymentId },
+        headers: { 'idempotency-key': `refund-${paymentId}` },
+        retry: false,
+        signal,
+      });
+    } catch (error) {
+      if (!isAlreadyRefunded(error)) throw error;
+    }
   }
+}
+
+function isAlreadyRefunded(error: unknown): boolean {
+  if (!(error instanceof HttpResponseError)) return false;
+  const body = error.body as { code?: unknown } | null | undefined;
+  return body?.code === 'already_refunded';
 }

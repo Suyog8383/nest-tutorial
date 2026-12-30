@@ -88,7 +88,9 @@ export async function startFakeProvider({
     const payment = payments.get(String(paymentId));
     if (!payment) return error(404, 'No such payment');
     if (payment.status !== 'succeeded') return error(422, 'Not paid');
-    if (refunds.has(payment.id)) return error(422, 'Already refunded');
+    if (refunds.has(payment.id)) {
+      return error(422, 'Already refunded', 'already_refunded');
+    }
     refunds.set(payment.id, payment.amount);
     return {
       status: 201,
@@ -221,9 +223,9 @@ export async function startFakeProvider({
   };
 }
 
-const error = (status: number, message: string): Answer => ({
+const error = (status: number, message: string, code?: string): Answer => ({
   status,
-  body: { error: message },
+  body: { error: message, code },
 });
 
 async function read(req: IncomingMessage): Promise<string> {

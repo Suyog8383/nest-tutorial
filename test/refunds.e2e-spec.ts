@@ -5,6 +5,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { FakeProvider } from '../fake-provider/server.js';
 import { orders, payments } from '../src/db/schema.js';
+import { PaymentsRepository } from '../src/payments/payments.repository.js';
+import type { FailedRefund } from '../src/payments/payments.schemas.js';
 import { StockService } from '../src/restaurants/stock.service.js';
 import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
@@ -228,5 +230,185 @@ describe('Refunds', () => {
       expect(await paymentStatus(id)).toEqual(['refunded']);
       expect(provider.refunds.get(paymentId)).toBe(24900);
     }
+  });
+
+  describe('that failed', () => {
+    let admin: string;
+
+    beforeEach(async () => {
+      const id = await addUser(db, {
+        email: 'admin@example.com',
+        role: 'admin',
+      });
+      admin = await tokenFor(app, id);
+    });
+
+    const failedRefunds = async () => {
+      const { body } = await request(app.getHttpServer())
+        .get('/admin/failed-refunds')
+        .set('Authorization', `Bearer ${admin}`)
+        .expect(200);
+      return (body as { items: FailedRefund[] }).items;
+    };
+    const retry = (id: string, token = admin) =>
+      post(`/admin/failed-refunds/${id}/retry`, token);
+    /** Tries the refund until the relay gives up. */
+    const useAllTries = async () => {
+      for (let i = 1; i < 10; i++) {
+        expect(await runRelay()).toMatchObject({ retried: 1 });
+        await skipWait();
+      }
+      expect(await runRelay()).toMatchObject({ deadLettered: 1 });
+    };
+    /** A cancelled order whose refund the provider refused. */
+    const refusedRefund = async () => {
+      const order = await paidOrder();
+      await cancel(order.id).expect(200);
+      provider.failNext(1, 422);
+      await runRelay();
+      const [refund] = await failedRefunds();
+      return { ...order, refundId: refund.id };
+    };
+
+    it('gives up after 10 failures, and shows the refund to an admin', async () => {
+      const { id } = await paidOrder();
+      await cancel(id).expect(200);
+      expect(await failedRefunds()).toEqual([]);
+      provider.failNext(10);
+
+      await useAllTries();
+
+      const [payment] = await paymentsOf(id);
+      expect(payment.status).toBe('refund_pending');
+      expect(await failedRefunds()).toEqual([
+        {
+          id: expect.any(String) as string,
+          paymentId: payment.id,
+          orderId: id,
+          amountPaise: 24900,
+          error: 'The provider answered 500',
+          failedAt: expect.stringMatching(/^\d{4}-.*Z$/) as string,
+        },
+      ]);
+    });
+
+    it('gives up at once when the provider refuses the refund', async () => {
+      const { id } = await paidOrder();
+      await cancel(id).expect(200);
+      provider.failNext(1, 422);
+
+      expect(await runRelay()).toMatchObject({ deadLettered: 1 });
+
+      expect(await failedRefunds()).toMatchObject([
+        { orderId: id, error: 'The provider answered 422' },
+      ]);
+    });
+
+    it("says when the provider can't be reached", async () => {
+      const { id } = await paidOrder();
+      await cancel(id).expect(200);
+      await provider.close();
+
+      await useAllTries();
+
+      expect(await failedRefunds()).toMatchObject([
+        { error: "The provider couldn't be reached" },
+      ]);
+    });
+
+    it("doesn't show the details of an error on our side", async () => {
+      const { id } = await paidOrder();
+      await cancel(id).expect(200);
+      const markRefunded = vi
+        .spyOn(app.get(PaymentsRepository), 'markRefunded')
+        .mockRejectedValue(new Error('Failed query: update payments'));
+
+      await useAllTries();
+      markRefunded.mockRestore();
+
+      expect(await failedRefunds()).toMatchObject([
+        { error: 'Something went wrong on our side' },
+      ]);
+    });
+
+    it('refunds after an admin retries it', async () => {
+      const { id, paymentId, refundId } = await refusedRefund();
+
+      await retry(refundId).expect(202, { retrying: true });
+      expect(await failedRefunds()).toEqual([]);
+      await runRelay();
+
+      expect(provider.refunds).toEqual(new Map([[paymentId, 24900]]));
+      expect(await paymentStatus(id)).toEqual(['refunded']);
+    });
+
+    it('shows a refund again when the retry fails too', async () => {
+      const { refundId } = await refusedRefund();
+
+      await retry(refundId).expect(202);
+      provider.failNext(1, 422);
+      await runRelay();
+
+      expect(await failedRefunds()).toMatchObject([{ id: refundId }]);
+    });
+
+    it('accepts one of two retries at the same moment', async () => {
+      const { refundId } = await refusedRefund();
+
+      const answers = await Promise.all([retry(refundId), retry(refundId)]);
+
+      const statuses = answers.map(({ status }) => status);
+      expect(statuses.toSorted((a, b) => a - b)).toEqual([202, 404]);
+      expect(await waiting()).toHaveLength(1);
+    });
+
+    it('answers 404 when retrying an unknown refund, or one that was retried already', async () => {
+      const { refundId } = await refusedRefund();
+      await retry('019b0000-0000-7000-8000-000000000000').expect(404);
+
+      await retry(refundId).expect(202);
+      await retry(refundId).expect(404);
+    });
+
+    it('answers 400 when the id is not valid', async () => {
+      await retry('1').expect(400);
+    });
+
+    it("leaves other messages' failures alone", async () => {
+      const { refundId } = await refusedRefund();
+      await db.execute(
+        sql`update nest_outbox.dead_letters set topic = 'something.else'`,
+      );
+
+      expect(await failedRefunds()).toEqual([]);
+      await retry(refundId).expect(404);
+    });
+
+    it.each(['customer', 'restaurant_owner', 'driver'] as const)(
+      'answers 403 for role %s',
+      async (role) => {
+        const { refundId } = await refusedRefund();
+        const id = await addUser(db, { email: 'other@example.com', role });
+        const token = await tokenFor(app, id);
+
+        await request(app.getHttpServer())
+          .get('/admin/failed-refunds')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+        await retry(refundId, token).expect(403);
+        expect(await failedRefunds()).toHaveLength(1);
+      },
+    );
+  });
+
+  it('marks a payment refunded when the money already went back', async () => {
+    const { id, paymentId } = await paidOrder();
+    await cancel(id).expect(200);
+    // For example by hand, on the provider's website.
+    provider.refunds.set(paymentId, 24900);
+
+    expect(await runRelay()).toMatchObject({ published: 1 });
+
+    expect(await paymentStatus(id)).toEqual(['refunded']);
   });
 });

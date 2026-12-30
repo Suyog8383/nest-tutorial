@@ -4,6 +4,7 @@ import { NonRetryableMessageError, OnOutboxMessage } from '@nestjs/outbox';
 import type { OutboxHandlerContext } from '@nestjs/outbox';
 import { PaymentsRepository } from './payments.repository.js';
 import { ProviderClient } from './provider.client.js';
+import { providerProblem } from './refund-error.js';
 import { REFUND_TOPIC } from './refunds.service.js';
 import type { RefundMessage } from './refunds.service.js';
 
@@ -34,10 +35,12 @@ export class RefundsHandler {
     try {
       await this.provider.refund(providerPaymentId, paymentId, signal);
     } catch (error) {
-      if (isRefused(error)) {
-        throw new NonRetryableMessageError(error.message, { cause: error });
-      }
-      throw error;
+      // The outbox saves this text, and admins can read it.
+      const problem = providerProblem(error);
+      if (!problem) throw error;
+      throw isRefused(error)
+        ? new NonRetryableMessageError(problem, { cause: error })
+        : new Error(problem, { cause: error });
     }
     await this.payments.markRefunded(paymentId);
     this.logger.log(`Refunded payment ${paymentId}`);
@@ -45,7 +48,7 @@ export class RefundsHandler {
 }
 
 /** The provider said no, and would say it again: trying again can't help. */
-function isRefused(error: unknown): error is HttpResponseError {
+function isRefused(error: unknown): boolean {
   return (
     error instanceof HttpResponseError &&
     error.status >= 400 &&
