@@ -3,7 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { dishes, orderItems, orders } from '../src/db/schema.js';
-import { createTestApp, tokenFor } from './support/app.js';
+import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
   addDish,
   addOwner,
@@ -23,7 +23,7 @@ describe('Orders at the same moment', () => {
   beforeAll(async () => {
     app = await createTestApp();
     // One open port for all requests, so they really overlap.
-    await app.listen(0);
+    await listenLocally(app);
   });
   beforeEach(async () => {
     await resetDb(db);

@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { orders } from '../src/db/schema.js';
-import { createTestApp, tokenFor } from './support/app.js';
+import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
   addOrder,
   addOwner,
@@ -23,7 +23,7 @@ describe('Deliveries', () => {
 
   beforeAll(async () => {
     app = await createTestApp();
-    await app.listen(0);
+    await listenLocally(app);
   });
   beforeEach(async () => {
     await resetDb(db);

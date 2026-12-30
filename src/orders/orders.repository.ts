@@ -4,12 +4,13 @@ import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { toPage } from '../common/page.js';
-import type { Page, PageQuery } from '../common/page.js';
+import type { Page } from '../common/page.js';
 import { orderItems, orders, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 import type { TakenLine } from '../restaurants/stock.service.js';
 import type { OrderScope } from './order-actions.js';
 import type {
+  ListAllOrders,
   ListRestaurantOrders,
   Order,
   OrderStatus,
@@ -75,11 +76,12 @@ export class OrdersRepository {
 
   async list(
     scope: OrderScope,
-    { after, limit }: PageQuery,
+    { status, after, limit }: ListAllOrders,
   ): Promise<Page<Order>> {
     const rows = await this.find(
       and(
         this.inScope(scope),
+        status ? eq(orders.status, status) : undefined,
         // Newest first, so the next page has smaller ids.
         after ? lt(orders.id, after) : undefined,
       ),

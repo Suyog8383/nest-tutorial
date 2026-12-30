@@ -255,6 +255,42 @@ describe('Auth', () => {
       await refresh(refreshToken).expect(401);
     });
 
+    describe('as time passes', () => {
+      const start = Date.now();
+      const day = 24 * 60 * 60 * 1000;
+      /** Moves only the clock; timers and the database keep running. */
+      const goToDay = (days: number) => vi.setSystemTime(start + days * day);
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'], now: start });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('keeps a refresh token for 14 days', async () => {
+        const { refreshToken } = await loggedIn();
+
+        goToDay(13.9);
+        const { body } = await refresh(refreshToken).expect(200);
+
+        // The new token has its own 14 days.
+        goToDay(13.9 + 14.1);
+        await refresh((body as Tokens).refreshToken).expect(401);
+      });
+
+      it('ends a login after 90 days, even when it was used all the time', async () => {
+        let { refreshToken } = await loggedIn();
+        for (const days of [13, 26, 39, 52, 65, 78, 89.9]) {
+          goToDay(days);
+          const { body } = await refresh(refreshToken).expect(200);
+          refreshToken = (body as Tokens).refreshToken;
+        }
+
+        goToDay(90.1);
+        await refresh(refreshToken).expect(401);
+      });
+    });
+
     it('answers 204 when logging out with an unknown token', async () => {
       await logout('unknown').expect(204);
     });

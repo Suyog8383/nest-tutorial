@@ -51,7 +51,7 @@ async function seed(databaseUrl: string): Promise<void> {
         sql`truncate ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
       );
 
-      const [, owner1, owner2] = await tx
+      const [, owner1, owner2, customer] = await tx
         .insert(users)
         .values(ACCOUNTS.map((account) => ({ ...account, passwordHash })))
         .returning({ id: users.id });
@@ -73,13 +73,38 @@ async function seed(databaseUrl: string): Promise<void> {
         ])
         .returning({ id: restaurants.id });
 
-      await tx
+      const [naan] = await tx
         .insert(dishes)
         .values(
           added.flatMap(({ id }) =>
             MENU.map((dish) => ({ ...dish, restaurantId: id })),
           ),
-        );
+        )
+        .returning();
+
+      // Two Butter Naan from the first restaurant, at three points in time.
+      const addedOrders = await tx
+        .insert(orders)
+        .values(
+          (['paid', 'accepted', 'ready'] as const).map((status) => ({
+            customerId: customer.id,
+            restaurantId: naan.restaurantId,
+            status,
+            totalPaise: naan.pricePaise * 2,
+            deliveryAddress: '1 Example Street, Pune',
+          })),
+        )
+        .returning({ id: orders.id });
+      await tx.insert(orderItems).values(
+        addedOrders.map(({ id }) => ({
+          orderId: id,
+          dishId: naan.id,
+          name: naan.name,
+          pricePaise: naan.pricePaise,
+          quantity: 2,
+          tookStock: false,
+        })),
+      );
     });
   } finally {
     await db.$client.end();

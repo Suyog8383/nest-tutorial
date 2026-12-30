@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import type { Page, PageQuery } from '../common/page.js';
+import type { Page } from '../common/page.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
@@ -13,6 +13,7 @@ import type { OrderAction, OrderScope } from './order-actions.js';
 import { OrdersRepository } from './orders.repository.js';
 import { restaurantOrderSchema } from './orders.schemas.js';
 import type {
+  ListAllOrders,
   ListRestaurantOrders,
   Order,
   PlaceOrder,
@@ -104,7 +105,7 @@ export class OrdersService {
   }
 
   /** Newest first. */
-  list(scope: OrderScope, query: PageQuery): Promise<Page<Order>> {
+  list(scope: OrderScope, query: ListAllOrders): Promise<Page<Order>> {
     return this.orders.list(scope, query);
   }
 

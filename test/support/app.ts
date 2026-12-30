@@ -35,6 +35,15 @@ export async function createTestApp({
   return app;
 }
 
+/**
+ * Keeps one port open, for tests that send requests at the same moment.
+ * The address matters: without it, macOS may pick a port another program uses
+ * on 127.0.0.1, and that program would answer our requests.
+ */
+export async function listenLocally(app: INestApplication): Promise<void> {
+  await app.listen(0, '127.0.0.1');
+}
+
 /** An access token, without going through the login route. */
 export async function tokenFor(
   app: INestApplication,

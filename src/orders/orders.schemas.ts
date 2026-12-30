@@ -57,8 +57,13 @@ export const listRestaurantOrdersSchema = pageSchema.extend({
     .default('paid'),
 });
 
+export const listAllOrdersSchema = pageSchema.extend({
+  status: z.enum(orderStatus.enumValues).optional(),
+});
+
 export type PlaceOrder = z.infer<typeof placeOrderSchema>;
 export type Order = z.infer<typeof orderSchema>;
 export type RestaurantOrder = z.infer<typeof restaurantOrderSchema>;
 export type ListRestaurantOrders = z.infer<typeof listRestaurantOrdersSchema>;
+export type ListAllOrders = z.infer<typeof listAllOrdersSchema>;
 export type OrderStatus = Order['status'];

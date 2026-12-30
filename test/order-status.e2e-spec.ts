@@ -4,7 +4,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { dishes, orders } from '../src/db/schema.js';
 import { OrdersService } from '../src/orders/orders.service.js';
-import { createTestApp, tokenFor } from './support/app.js';
+import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
   addDish,
   addOrder,
@@ -25,7 +25,7 @@ describe('Order status', () => {
 
   beforeAll(async () => {
     app = await createTestApp();
-    await app.listen(0);
+    await listenLocally(app);
   });
   beforeEach(async () => {
     await resetDb(db);
@@ -218,6 +218,37 @@ describe('Order status', () => {
       await cancel(1, await tokenFor(app, userId)).expect(403);
     },
   );
+
+  it('lists all orders for an admin, by status when asked', async () => {
+    const otherId = await addUser(db, { email: 'other@example.com' });
+    const first = await addOrder(db, { customerId, restaurantId });
+    const second = await addOrder(db, {
+      customerId: otherId,
+      restaurantId,
+      status: 'paid',
+    });
+    const third = await addOrder(db, { customerId, restaurantId });
+    const list = (query: string, token = admin) =>
+      request(app.getHttpServer())
+        .get(`/admin/orders${query}`)
+        .set('Authorization', `Bearer ${token}`);
+
+    const page1 = await list('?limit=2').expect(200);
+    const page2 = await list(`?limit=2&after=${second}`).expect(200);
+    const paid = await list('?status=paid').expect(200);
+
+    expect(page1.body).toMatchObject({
+      items: [{ id: third }, { id: second }],
+      nextCursor: second,
+    });
+    expect(page2.body).toMatchObject({
+      items: [{ id: first }],
+      nextCursor: null,
+    });
+    expect(paid.body).toMatchObject({ items: [{ id: second }] });
+    await list('?status=lost').expect(400);
+    await list('', customer).expect(403);
+  });
 
   it('refuses an action from the wrong kind of user, whatever the route says', async () => {
     const id = await addOrder(db, { customerId, restaurantId });
