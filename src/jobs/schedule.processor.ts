@@ -33,6 +33,7 @@ export class ScheduleProcessor extends WorkerHost {
     switch (name) {
       case 'late-orders':
         await this.lateOrders.cancelUnpaid();
+        await this.lateOrders.cancelUnanswered();
         return;
       default:
         // From an older or newer version of the app.

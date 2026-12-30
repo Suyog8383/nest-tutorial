@@ -46,6 +46,21 @@ describe('Scheduled jobs', () => {
     ]);
   });
 
+  it('ends unpaid and ignored orders in the same run', async () => {
+    const app = await start();
+    const unpaid = countRuns(app);
+    const ignored = vi
+      .spyOn(app.get(LateOrdersService), 'cancelUnanswered')
+      .mockResolvedValue(0);
+    const queue = queueOf(app);
+    await workersReady(queue, 1);
+
+    await queue.add('late-orders', {});
+
+    await vi.waitFor(() => expect(ignored).toHaveBeenCalledOnce());
+    expect(unpaid).toHaveBeenCalledOnce();
+  });
+
   it('runs the job once for each tick when two instances of the app run', async () => {
     const runs = [await start(), await start()].map(countRuns);
     const queue = queueOf(apps[0]);

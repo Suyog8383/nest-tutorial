@@ -6,11 +6,12 @@ import type { App } from 'supertest/types.js';
 import { dishes, orderItems, orders, payments } from '../src/db/schema.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { StockService } from '../src/restaurants/stock.service.js';
-import { createTestApp, listenLocally } from './support/app.js';
+import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
   addDish,
   addOrder,
   addOwner,
+  addPayment,
   addRestaurant,
   addUser,
   openTestDb,
@@ -24,6 +25,7 @@ describe('Late orders', () => {
   const db = openTestDb();
   let app: INestApplication<App>;
   let lateOrders: LateOrdersService;
+  let ownerId: number;
   let restaurantId: number;
   let customerId: number;
   let dishId: number;
@@ -36,7 +38,8 @@ describe('Late orders', () => {
   });
   beforeEach(async () => {
     await resetDb(db);
-    restaurantId = await addRestaurant(db, { ownerId: await addOwner(db) });
+    ownerId = await addOwner(db);
+    restaurantId = await addRestaurant(db, { ownerId });
     customerId = await addUser(db);
     dishId = await addDish(db, { restaurantId, quantity: 5 });
   });
@@ -49,7 +52,7 @@ describe('Late orders', () => {
   /** An order for 2 limited dishes that got its status some minutes ago. */
   const orderFrom = async (
     minutesAgo: number,
-    status: 'pending_payment' | 'paid' = 'pending_payment',
+    status: 'pending_payment' | 'paid' | 'accepted' = 'pending_payment',
   ) => {
     const id = await addOrder(db, {
       customerId,
@@ -214,5 +217,88 @@ describe('Late orders', () => {
 
     expect(a + b).toBe(10);
     expect(await left()).toBe(25);
+  });
+
+  describe('that the restaurant ignores', () => {
+    const paidFrom = async (minutesAgo: number) => {
+      const orderId = await orderFrom(minutesAgo, 'paid');
+      await addPayment(db, { orderId, amountPaise: 49800 });
+      return orderId;
+    };
+
+    it('cancels and refunds an order the restaurant ignored for 10 minutes', async () => {
+      await paidFrom(10);
+
+      expect(await lateOrders.cancelUnanswered()).toBe(1);
+
+      expect(await statuses()).toEqual(['cancelled']);
+      expect(await paymentStatuses()).toEqual(['refund_pending']);
+      expect(await left()).toBe(7);
+    });
+
+    it('leaves an order that was paid 9 minutes ago, and an unpaid one, alone', async () => {
+      await paidFrom(9);
+      await orderFrom(60);
+
+      expect(await lateOrders.cancelUnanswered()).toBe(0);
+
+      expect(await statuses()).toEqual(['paid', 'pending_payment']);
+    });
+
+    it('counts the 10 minutes from the payment, not from the order', async () => {
+      const id = await orderFrom(14);
+      await db
+        .update(orders)
+        .set({ createdAt: sql`now() - interval '14 minutes'` });
+      await pay(id);
+
+      expect(await lateOrders.cancelUnanswered()).toBe(0);
+
+      expect(await statuses()).toEqual(['paid']);
+    });
+
+    it('leaves an accepted order alone, however old', async () => {
+      await orderFrom(600, 'accepted');
+
+      expect(await lateOrders.cancelUnanswered()).toBe(0);
+
+      expect(await statuses()).toEqual(['accepted']);
+    });
+
+    it('lets only one win when the restaurant accepts at the same moment', async () => {
+      const owner = await tokenFor(app, ownerId);
+      const accept = async (id: number) => {
+        const { status } = await request(app.getHttpServer())
+          .post(`/restaurants/${restaurantId}/orders/${id}/accept`)
+          .set('Authorization', `Bearer ${owner}`);
+        return status;
+      };
+      const results = new Set<string>();
+      for (let round = 0; round < 20; round++) {
+        const id = await paidFrom(10);
+        const accepting = accept(id);
+        // Half of the rounds give the restaurant a small head start.
+        if (round % 2) await new Promise((resolve) => setTimeout(resolve, 4));
+        const [answer] = await Promise.all([
+          accepting,
+          lateOrders.cancelUnanswered(),
+        ]);
+
+        const [order] = await db.select().from(orders).where(eq(orders.id, id));
+        const [payment] = await db
+          .select()
+          .from(payments)
+          .where(eq(payments.orderId, id));
+        results.add(`${answer}, ${order.status}, ${payment.status}`);
+      }
+
+      const allowed = [
+        '200, accepted, succeeded',
+        '409, cancelled, refund_pending',
+      ];
+      expect(
+        [...results].filter((result) => !allowed.includes(result)),
+      ).toEqual([]);
+    });
   });
 });

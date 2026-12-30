@@ -4,6 +4,7 @@ export type OrderAction =
   | 'markPaid'
   | 'cancel'
   | 'expire'
+  | 'giveUp'
   | 'accept'
   | 'reject'
   | 'markReady'
@@ -49,6 +50,8 @@ export const ORDER_ACTIONS: Record<OrderAction, Rule> = {
     to: 'cancelled',
     givesBack: true,
   },
+  /** The restaurant didn't answer in time. */
+  giveUp: { by: 'clock', from: ['paid'], to: 'cancelled', givesBack: true },
   accept: { by: 'owner', from: ['paid'], to: 'accepted', givesBack: false },
   reject: { by: 'owner', from: ['paid'], to: 'rejected', givesBack: true },
   markReady: {

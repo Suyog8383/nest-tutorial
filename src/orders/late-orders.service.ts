@@ -5,6 +5,7 @@ import { OrdersService } from './orders.service.js';
 
 const MINUTE_MS = 60_000;
 const UNPAID_MINUTES = 15;
+const UNANSWERED_MINUTES = 10;
 const BATCH = 100;
 
 /** Ends orders that waited too long. Safe to run twice at the same moment. */
@@ -20,6 +21,14 @@ export class LateOrdersService {
   /** Cancels orders that nobody paid for in 15 minutes. Returns how many. */
   cancelUnpaid(now = new Date()): Promise<number> {
     return this.endAll('expire', UNPAID_MINUTES, now);
+  }
+
+  /**
+   * Cancels and refunds orders that the restaurant didn't answer in 10 minutes
+   * after the payment. Returns how many.
+   */
+  cancelUnanswered(now = new Date()): Promise<number> {
+    return this.endAll('giveUp', UNANSWERED_MINUTES, now);
   }
 
   private async endAll(
