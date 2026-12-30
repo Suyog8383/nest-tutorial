@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   dishes,
   orderItems,
   orders,
+  payments,
   refreshTokens,
   restaurants,
   users,
@@ -17,7 +19,7 @@ export function openTestDb() {
 
 export async function resetDb(db: NodePgDatabase): Promise<void> {
   await db.execute(
-    sql`truncate ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
+    sql`truncate ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
   );
 }
 
@@ -117,5 +119,26 @@ export async function addOrder(
   await db
     .insert(orderItems)
     .values(lines.map((line) => ({ ...line, orderId: row.id })));
+  return row.id;
+}
+
+export async function addPayment(
+  db: NodePgDatabase,
+  values: {
+    orderId: number;
+    amountPaise?: number;
+    status?: (typeof payments.$inferInsert)['status'];
+    providerPaymentId?: string;
+  },
+): Promise<number> {
+  const [row] = await db
+    .insert(payments)
+    .values({
+      amountPaise: 24900,
+      status: 'succeeded',
+      providerPaymentId: `pay_${randomUUID()}`,
+      ...values,
+    })
+    .returning({ id: payments.id });
   return row.id;
 }

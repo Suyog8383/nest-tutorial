@@ -8,6 +8,7 @@ import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
   addOrder,
   addOwner,
+  addPayment,
   addRestaurant,
   addUser,
   openTestDb,
@@ -151,4 +152,66 @@ describe('Payments', () => {
       await pay(await newOrder(), await tokenFor(app, userId)).expect(403);
     },
   );
+
+  /** Presses a button on the provider's page, like the customer. */
+  const press = async (orderId: number, button: 'pay' | 'decline') => {
+    const { body } = await pay(orderId).expect(200);
+    const { checkoutUrl } = body as { checkoutUrl: string };
+    await fetch(`${checkoutUrl}/${button}`, { method: 'POST' });
+  };
+  const history = (orderId: number, as = token) =>
+    request(app.getHttpServer())
+      .get(`/orders/${orderId}/payments`)
+      .set('Authorization', `Bearer ${as}`);
+
+  it('marks the order paid after the customer pays on the page', async () => {
+    const id = await newOrder();
+
+    await press(id, 'pay');
+
+    await vi.waitFor(async () => expect(await statusOf(id)).toBe('paid'));
+    const { body } = await history(id).expect(200);
+    expect(body).toMatchObject({
+      items: [{ amountPaise: 24900, status: 'succeeded' }],
+    });
+    await pay(id).expect(409);
+  });
+
+  it('leaves the order unpaid when the card is declined, and lets the customer pay later', async () => {
+    const id = await newOrder();
+
+    await press(id, 'decline');
+    await press(id, 'pay');
+
+    await vi.waitFor(async () => expect(await statusOf(id)).toBe('paid'));
+    const { body } = await history(id).expect(200);
+    expect((body as { items: object[] }).items).toHaveLength(1);
+  });
+
+  it("lists my order's payments, newest first, without the provider's id", async () => {
+    const id = await newOrder();
+    await addPayment(db, { orderId: id });
+    await addPayment(db, { orderId: id, status: 'refund_pending' });
+    await addPayment(db, { orderId: await newOrder() });
+
+    const { body } = await history(id).expect(200);
+
+    const createdAt = expect.any(String) as string;
+    expect(body).toEqual({
+      items: [
+        { amountPaise: 24900, status: 'refund_pending', createdAt },
+        { amountPaise: 24900, status: 'succeeded', createdAt },
+      ],
+    });
+  });
+
+  it("answers the same 404 for the payments of somebody else's order and a missing one", async () => {
+    const otherId = await addUser(db, { email: 'other@example.com' });
+    const theirs = await addOrder(db, { customerId: otherId, restaurantId });
+
+    const a = await history(theirs).expect(404);
+    const b = await history(999).expect(404);
+
+    expect(a.body).toEqual(b.body);
+  });
 });

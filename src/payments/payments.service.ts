@@ -1,12 +1,21 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import type { Tx } from '../db/transaction.js';
 import { OrdersService } from '../orders/orders.service.js';
-import type { StartedPayment } from './payments.schemas.js';
+import { PaymentsRepository } from './payments.repository.js';
+import type {
+  Payment,
+  PaymentEvent,
+  StartedPayment,
+} from './payments.schemas.js';
 import { ProviderClient } from './provider.client.js';
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     private readonly orders: OrdersService,
+    private readonly payments: PaymentsRepository,
     private readonly provider: ProviderClient,
   ) {}
 
@@ -25,5 +34,38 @@ export class PaymentsService {
     // No transaction is open here: a slow provider must not hold a connection.
     const { id, checkoutUrl } = await this.provider.createPayment(order);
     return { paymentId: id, checkoutUrl };
+  }
+
+  /** The order's payments, for its customer. */
+  async list(customerId: number, orderId: number): Promise<Payment[]> {
+    await this.orders.get(orderId, { by: 'customer', userId: customerId });
+    return this.payments.list(orderId);
+  }
+
+  /**
+   * Saves what the provider tells us. The money really moved, so a payment
+   * that can't pay for its order is kept for a refund, never refused.
+   */
+  async record(tx: Tx, { type, data }: PaymentEvent): Promise<void> {
+    const { id: providerPaymentId, reference: orderId, amount } = data;
+    // The order stays unpaid, and the customer can try again.
+    if (type === 'payment.failed') return;
+
+    if (!(await this.orders.exists(tx, orderId))) {
+      this.logger.error(`${providerPaymentId} pays for no order: ${orderId}`);
+      return;
+    }
+    const id = await this.payments.add(tx, {
+      orderId,
+      providerPaymentId,
+      amountPaise: amount,
+    });
+    if (id === null) return;
+
+    if (await this.orders.markPaid(tx, orderId, amount)) {
+      await this.payments.markSucceeded(tx, id);
+    } else {
+      this.logger.warn(`${providerPaymentId} can't pay for order ${orderId}`);
+    }
   }
 }

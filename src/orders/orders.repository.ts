@@ -64,6 +64,14 @@ export class OrdersRepository {
     return changed.length > 0;
   }
 
+  async exists(tx: Tx, id: number): Promise<boolean> {
+    const rows = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.id, id));
+    return rows.length > 0;
+  }
+
   /** Null when the order is missing or outside the scope. */
   async findOne(id: number, scope: OrderScope): Promise<Order | null> {
     const [order] = await this.find(
@@ -128,6 +136,8 @@ export class OrdersRepository {
         );
       case 'driver':
         return eq(orders.driverId, scope.userId);
+      case 'provider':
+        return eq(orders.totalPaise, scope.amountPaise);
       case 'admin':
         return undefined;
     }

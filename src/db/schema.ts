@@ -37,6 +37,12 @@ export const orderStatus = pgEnum('order_status', [
   'cancelled',
 ]);
 
+export const paymentStatus = pgEnum('payment_status', [
+  'succeeded',
+  'refund_pending',
+  'refunded',
+]);
+
 export const users = pgTable(
   'users',
   {
@@ -166,6 +172,33 @@ export const orderItems = pgTable(
     check('order_items_quantity_positive', sql`${t.quantity} > 0`),
     index('order_items_order_id_idx').on(t.orderId),
     index('order_items_dish_id_idx').on(t.dishId),
+  ],
+);
+
+/**
+ * Money we received. A payment that can't pay for its order is saved too, so
+ * it can be refunded: that's why one order may have several.
+ */
+export const payments = pgTable(
+  'payments',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'restrict' }),
+    /** Unique, so one payment can't be saved twice. */
+    providerPaymentId: text('provider_payment_id').notNull().unique(),
+    /** Whole paise. */
+    amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
+    status: paymentStatus().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('payments_amount_positive', sql`${t.amountPaise} > 0`),
+    index('payments_order_id_idx').on(t.orderId),
   ],
 );
 

@@ -85,6 +85,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
 | `POST /orders/:id/payment` | customer | Get the provider's page to pay for an order |
+| `GET /orders/:id/payments` | customer | An order's payments, and their refunds |
 | `POST /orders/:id/cancel` | customer | Cancel an order the restaurant hasn't accepted yet |
 | `POST /webhooks/payments` | the payment provider | Hear about a payment; needs the provider's signature |
 | `GET /restaurants/:id/orders?status=paid` | owner | Your restaurant's orders by status, oldest first |
@@ -99,7 +100,6 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
 | `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first |
-| `POST /admin/orders/:id/mark-paid` | admin | Mark an order paid, until real payments arrive in phase 4 |
 
 | Status | Meaning |
 |---|---|
@@ -129,7 +129,7 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
        └→ cancelled ←┘             (customer)
 ```
 
-Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu. Refunds come with payments in phase 4.
+Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu. Only the payment provider's message makes an order `paid`.
 
 To follow one order, log in as each person and keep the tokens:
 
@@ -139,14 +139,15 @@ login() {
     -d "{\"email\":\"$1@example.com\",\"password\":\"local-dev-password\"}" |
     node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken'
 }
-CUSTOMER=$(login customer); ADMIN=$(login admin); OWNER=$(login owner1); DRIVER=$(login driver)
+CUSTOMER=$(login customer); OWNER=$(login owner1); DRIVER=$(login driver)
 
 curl localhost:3000/orders -H "Authorization: Bearer $CUSTOMER" \
   -H 'content-type: application/json' \
   -d '{"restaurantId":1,"items":[{"dishId":4,"quantity":2}],"deliveryAddress":"1 Example Street, Pune"}'
 
 ORDER='paste the id here'
-curl -X POST localhost:3000/admin/orders/$ORDER/mark-paid -H "Authorization: Bearer $ADMIN"
+curl -X POST localhost:3000/orders/$ORDER/payment -H "Authorization: Bearer $CUSTOMER"
+# Open the checkoutUrl in a browser and press Pay (needs npm run provider). Then:
 curl -X POST localhost:3000/restaurants/1/orders/$ORDER/accept -H "Authorization: Bearer $OWNER"
 curl -X POST localhost:3000/restaurants/1/orders/$ORDER/ready -H "Authorization: Bearer $OWNER"
 curl -X POST localhost:3000/deliveries/$ORDER/claim -H "Authorization: Bearer $DRIVER"

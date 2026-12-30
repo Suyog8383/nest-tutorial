@@ -14,6 +14,8 @@ export type OrderScope =
   | { by: 'customer'; userId: number }
   | { by: 'owner'; userId: number; restaurantId: number }
   | { by: 'driver'; userId: number }
+  /** Reaches an order only with a payment of exactly its total. */
+  | { by: 'provider'; amountPaise: number }
   | { by: 'admin' };
 
 type Rule = {
@@ -26,7 +28,7 @@ type Rule = {
 /** Every allowed status change. A change that isn't here can't happen. */
 export const ORDER_ACTIONS: Record<OrderAction, Rule> = {
   markPaid: {
-    by: 'admin',
+    by: 'provider',
     from: ['pending_payment'],
     to: 'paid',
     returnsStock: false,

@@ -49,8 +49,6 @@ describe('Order status', () => {
       .send(body);
   const cancel = (id: number, token = customer) =>
     post(`/orders/${id}/cancel`, token);
-  const markPaid = (id: number, token = admin) =>
-    post(`/admin/orders/${id}/mark-paid`, token);
   /** Places a real order, so the stock is really taken. */
   const place = async (items: object[]) => {
     const { body } = await post('/orders', customer, {
@@ -69,40 +67,11 @@ describe('Order status', () => {
     return row.quantity;
   };
 
-  it('goes from pending_payment to paid, and records when', async () => {
-    const id = await addOrder(db, { customerId, restaurantId });
-    const before = await orderRow(id);
-
-    const { body } = await markPaid(id).expect(200);
-
-    expect(body).toMatchObject({ id, status: 'paid', totalPaise: 24900 });
-    const after = await orderRow(id);
-    expect(after.status).toBe('paid');
-    expect(after.createdAt).toEqual(before.createdAt);
-    expect(after.statusChangedAt.getTime()).toBeGreaterThan(
-      before.statusChangedAt.getTime(),
-    );
-  });
-
-  it('answers 409 when marking an order paid twice', async () => {
-    const id = await addOrder(db, { customerId, restaurantId });
-    await markPaid(id).expect(200);
-
-    const { body } = await markPaid(id).expect(409);
-
-    expect(body).toMatchObject({
-      message: "This can't be done while the order is paid",
-    });
-  });
-
-  it('answers 404 when marking a missing order paid', () =>
-    markPaid(999).expect(404));
-
   it('cancels an unpaid and a paid order, and returns the stock', async () => {
     const dishId = await addDish(db, { restaurantId, quantity: 5 });
     const unpaid = await place([{ dishId, quantity: 2 }]);
     const paid = await place([{ dishId, quantity: 3 }]);
-    await markPaid(paid).expect(200);
+    await db.update(orders).set({ status: 'paid' }).where(eq(orders.id, paid));
     expect(await quantityOf(dishId)).toBe(0);
 
     const { body } = await cancel(unpaid).expect(200);
@@ -198,17 +167,13 @@ describe('Order status', () => {
     expect((await orderRow(theirs)).status).toBe('pending_payment');
   });
 
-  it.each(['customer', 'restaurant_owner', 'driver'] as const)(
-    'answers 403 when role %s marks an order paid',
-    async (role) => {
-      const id = await addOrder(db, { customerId, restaurantId });
-      const userId = await addUser(db, { email: 'other@example.com', role });
+  it('lets nobody mark an order paid by hand, not even an admin', async () => {
+    const id = await addOrder(db, { customerId, restaurantId });
 
-      await markPaid(id, await tokenFor(app, userId)).expect(403);
+    await post(`/admin/orders/${id}/mark-paid`, admin).expect(404);
 
-      expect((await orderRow(id)).status).toBe('pending_payment');
-    },
-  );
+    expect((await orderRow(id)).status).toBe('pending_payment');
+  });
 
   it.each(['restaurant_owner', 'driver', 'admin'] as const)(
     'answers 403 when role %s cancels as a customer',
@@ -257,7 +222,7 @@ describe('Order status', () => {
       app
         .get(OrdersService)
         .perform('markPaid', id, { by: 'customer', userId: customerId }),
-    ).rejects.toThrow('markPaid is for admin, not customer');
+    ).rejects.toThrow('markPaid is for provider, not customer');
 
     expect((await orderRow(id)).status).toBe('pending_payment');
   });

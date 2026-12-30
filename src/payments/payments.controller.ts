@@ -1,12 +1,12 @@
-import { Controller, HttpCode, Param, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
 import { idSchema } from '../common/page.js';
 import { OrderPolicy } from '../orders/order.policy.js';
 import type { User } from '../users/user.js';
-import { startedPaymentSchema } from './payments.schemas.js';
-import type { StartedPayment } from './payments.schemas.js';
+import { paymentListSchema, startedPaymentSchema } from './payments.schemas.js';
+import type { Payment, StartedPayment } from './payments.schemas.js';
 import { PaymentsService } from './payments.service.js';
 
 /** What a customer may do to pay for their own order. */
@@ -25,5 +25,14 @@ export class PaymentsController {
     @Param('id', { schema: idSchema }) id: number,
   ): Promise<StartedPayment> {
     return this.payments.start(user.id, id);
+  }
+
+  @ApiOkResponse({ standardSchema: paymentListSchema })
+  @Get(':id/payments')
+  async list(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+  ): Promise<{ items: Payment[] }> {
+    return { items: await this.payments.list(user.id, id) };
   }
 }

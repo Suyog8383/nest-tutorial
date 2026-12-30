@@ -5,6 +5,7 @@ import type { Env } from '../config/env.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PaymentWebhooksController } from './payment-webhooks.controller.js';
 import { PaymentsController } from './payments.controller.js';
+import { PaymentsRepository } from './payments.repository.js';
 import { PaymentsService } from './payments.service.js';
 import { ProviderClient } from './provider.client.js';
 
@@ -26,6 +27,6 @@ import { ProviderClient } from './provider.client.js';
     }),
   ],
   controllers: [PaymentsController, PaymentWebhooksController],
-  providers: [PaymentsService, ProviderClient],
+  providers: [PaymentsService, PaymentsRepository, ProviderClient],
 })
 export class PaymentsModule {}

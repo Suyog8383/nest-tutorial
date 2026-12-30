@@ -1,7 +1,7 @@
-import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
 import { ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
-import { idSchema, pageOf } from '../common/page.js';
+import { pageOf } from '../common/page.js';
 import type { Page } from '../common/page.js';
 import { OrderPolicy } from './order.policy.js';
 import { listAllOrdersSchema, orderSchema } from './orders.schemas.js';
@@ -20,13 +20,5 @@ export class AdminOrdersController {
     @Query({ schema: listAllOrdersSchema }) query: ListAllOrders,
   ): Promise<Page<Order>> {
     return this.orders.list({ by: 'admin' }, query);
-  }
-
-  /** Stands in for the payment provider until phase 4, which removes it. */
-  @ApiOkResponse({ standardSchema: orderSchema })
-  @Post(':id/mark-paid')
-  @HttpCode(200)
-  markPaid(@Param('id', { schema: idSchema }) id: number): Promise<Order> {
-    return this.orders.perform('markPaid', id, { by: 'admin' });
   }
 }

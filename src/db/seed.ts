@@ -7,6 +7,7 @@ import {
   dishes,
   orderItems,
   orders,
+  payments,
   refreshTokens,
   restaurants,
   users,
@@ -48,7 +49,7 @@ async function seed(databaseUrl: string): Promise<void> {
   try {
     await db.transaction(async (tx) => {
       await tx.execute(
-        sql`truncate ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
+        sql`truncate ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users} restart identity`,
       );
 
       const [, owner1, owner2, customer] = await tx

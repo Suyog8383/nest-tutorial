@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from '../common/page.js';
+import { paymentStatus } from '../db/schema.js';
 
 export const startedPaymentSchema = z.object({
   /** The provider's id. */
@@ -9,6 +10,17 @@ export const startedPaymentSchema = z.object({
 });
 
 export type StartedPayment = z.infer<typeof startedPaymentSchema>;
+
+export const paymentSchema = z.object({
+  amountPaise: z.int().positive(),
+  /** `refund_pending`: the money is on its way back to the customer. */
+  status: z.enum(paymentStatus.enumValues),
+  createdAt: z.iso.datetime(),
+});
+
+export const paymentListSchema = z.object({ items: z.array(paymentSchema) });
+
+export type Payment = z.infer<typeof paymentSchema>;
 
 /** The provider's message about a payment. Its signature is checked before. */
 export const paymentEventSchema = z.object({

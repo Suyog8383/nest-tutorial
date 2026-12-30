@@ -6,6 +6,7 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page } from '../common/page.js';
+import type { Tx } from '../db/transaction.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
@@ -77,6 +78,21 @@ export class OrdersService {
       );
     }
     return order;
+  }
+
+  /**
+   * Marks an unpaid order paid, in the transaction that saves the payment.
+   * False when this payment can't pay for it: the order isn't waiting for a
+   * payment any more, or the amount isn't its total.
+   */
+  markPaid(tx: Tx, id: number, amountPaise: number): Promise<boolean> {
+    const { from, to } = ORDER_ACTIONS.markPaid;
+    const scope: OrderScope = { by: 'provider', amountPaise };
+    return this.orders.changeStatus(tx, id, scope, from, to);
+  }
+
+  exists(tx: Tx, id: number): Promise<boolean> {
+    return this.orders.exists(tx, id);
   }
 
   async listForRestaurant(
