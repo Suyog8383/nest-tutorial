@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -46,6 +47,7 @@ describe('Customer orders', () => {
     request(app.getHttpServer())
       [method](path)
       .set('Authorization', `Bearer ${as}`)
+      .set('Idempotency-Key', randomUUID())
       .send(body);
   const place = (items: object[], changes: object = {}) =>
     send('post', '/orders', {

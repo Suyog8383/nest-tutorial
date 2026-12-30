@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -46,6 +47,7 @@ describe('Order status', () => {
     request(app.getHttpServer())
       .post(path)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', randomUUID())
       .send(body);
   const cancel = (id: number, token = customer) =>
     post(`/orders/${id}/cancel`, token);

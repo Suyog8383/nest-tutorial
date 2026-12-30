@@ -1,3 +1,4 @@
+import type { IdempotencyStoredPayload } from '@nestjs/idempotency';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -5,6 +6,7 @@ import {
   check,
   index,
   integer,
+  json,
   jsonb,
   pgEnum,
   pgTable,
@@ -229,4 +231,27 @@ export const refreshTokens = pgTable(
     index('refresh_tokens_user_id_idx').on(t.userId),
     index('refresh_tokens_family_expires_at_idx').on(t.familyExpiresAt),
   ],
+);
+
+/**
+ * One row per `Idempotency-Key` a client sent: a lock while the request runs,
+ * then its answer. An expired row counts as free.
+ */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    /** SHA-256 of the key: a long key doesn't fit in an index. */
+    keyHash: text('key_hash').primaryKey(),
+    /** The user's id and the key the client sent. */
+    key: text().notNull(),
+    /** A hash of the request, to notice another request with the same key. */
+    fingerprint: text().notNull(),
+    /** Which try holds the lock. Null when there is an answer. */
+    owner: text(),
+    /** `json`, because `jsonb` refuses the character U+0000. */
+    response: json().$type<IdempotencyStoredPayload>(),
+    /** Epoch milliseconds. */
+    expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('idempotency_keys_expires_at_idx').on(t.expiresAt)],
 );

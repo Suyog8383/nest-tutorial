@@ -82,7 +82,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
 | `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable`, `quantity` (left out or `null`: no limit) |
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
-| `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
+| `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress`. Needs an `Idempotency-Key` header |
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
 | `POST /orders/:id/payment` | customer | Get the provider's page to pay for an order |
 | `GET /orders/:id/payments` | customer | An order's payments, and their refunds |
@@ -110,6 +110,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
 | 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |
+| 422 | This `Idempotency-Key` was already used for another request |
 | 502, 504 | The payment provider failed or didn't answer; try again |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
@@ -122,6 +123,19 @@ Rate limits, per IP address:
 | Everything else | 100 per minute for each endpoint |
 
 Restarting the app resets the counts.
+
+### Retrying an order safely
+
+`POST /orders` needs an `Idempotency-Key` header, so a lost answer or a second tap can't make two orders. The app makes a random key when the customer taps "Place order", and sends the same key when it retries. For 24 hours, the same key gets:
+
+| Situation | Answer |
+|---|---|
+| The first request finished | The first answer again, also when it was a 400, 404 or 409, with `Idempotent-Replayed: true` |
+| The first request is still running | 409 with the code `IDEMPOTENCY_KEY_IN_USE`; try again after `Retry-After` seconds |
+| The first request failed with a 5xx | It runs again |
+| The request is different | 422 |
+
+After fixing the problem, such as a dish that was sold out, send a new key.
 
 ### An order's life
 
@@ -144,6 +158,7 @@ login() {
 CUSTOMER=$(login customer); OWNER=$(login owner1); DRIVER=$(login driver)
 
 curl localhost:3000/orders -H "Authorization: Bearer $CUSTOMER" \
+  -H "Idempotency-Key: $(uuidgen)" \
   -H 'content-type: application/json' \
   -d '{"restaurantId":1,"items":[{"dishId":4,"quantity":2}],"deliveryAddress":"1 Example Street, Pune"}'
 
