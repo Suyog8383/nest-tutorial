@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Page, PageQuery } from '../common/page.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
+import { MenuCache } from './menu-cache.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import type {
   Dish,
@@ -25,7 +26,10 @@ const DISH_NAME_TAKEN = 'This restaurant already has a dish with that name';
 
 @Injectable()
 export class RestaurantsService {
-  constructor(private readonly restaurants: RestaurantsRepository) {}
+  constructor(
+    private readonly restaurants: RestaurantsRepository,
+    private readonly menus: MenuCache,
+  ) {}
 
   list(query: ListRestaurants): Promise<Page<RestaurantSummary>> {
     return this.restaurants.listApproved(query);
@@ -33,7 +37,10 @@ export class RestaurantsService {
 
   async menu(id: number): Promise<Menu> {
     // Same answer for pending and missing, so nobody learns a pending one exists.
-    return found(await this.restaurants.findApprovedMenu(id), 'Restaurant');
+    const menu = await this.menus.get(id, () =>
+      this.restaurants.findApprovedMenu(id),
+    );
+    return found(menu, 'Restaurant');
   }
 
   listOwned(ownerId: number, query: PageQuery): Promise<Page<OwnedRestaurant>> {

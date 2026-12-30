@@ -13,7 +13,7 @@ cp -n .env.example .env   # your settings; -n keeps an existing .env
 openssl rand -base64 32   # paste the result into .env as JWT_SECRET
 echo "whsec_$(openssl rand -base64 32)"   # and this one as PAYMENTS_WEBHOOK_SECRET
 npm install
-npm run db:up             # start PostgreSQL in Docker, on port 5433
+npm run db:up             # start PostgreSQL (port 5433) and Redis (port 6380) in Docker
 npm run db:migrate        # create the tables
 npm run db:seed           # delete all data, then add example data
 npm run start:dev         # http://localhost:3000
@@ -24,7 +24,7 @@ Restart `npm run provider` each time you seed: order ids start again from 1, and
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
-`npm run db:down` stops the database and keeps its data.
+`npm run db:down` stops PostgreSQL and Redis, and keeps their data.
 
 The payment settings in `.env`:
 
@@ -262,6 +262,12 @@ curl 'localhost:3000/restaurants/1/menu'
 ```
 
 (`dishes` is shortened here.) Prices are in paise: `4500` is ₹45.00. A restaurant that is missing or not approved yet answers 404.
+
+Redis keeps each menu for 60 seconds, so most requests don't need the database. If Redis is down, menus come from the database. To look inside:
+
+```bash
+docker compose exec redis redis-cli --scan --pattern 'menu:*'
+```
 
 ## Tests
 

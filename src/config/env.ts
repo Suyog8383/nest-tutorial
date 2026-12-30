@@ -8,6 +8,8 @@ export const envSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  /** For the cache. The app also works while Redis is down. */
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   /** Signs the login tokens. Whoever knows it can log in as anyone. */
   JWT_SECRET: z.string().min(32),
   /** The payment provider's API, and our key there. */

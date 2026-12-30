@@ -3,6 +3,7 @@ import { envSchema } from './env.js';
 const valid = {
   APP_ENV: 'dev',
   DATABASE_URL: 'postgres://u:p@localhost:5433/db',
+  REDIS_URL: 'redis://localhost:6380',
   JWT_SECRET: 'x'.repeat(32),
   PAYMENTS_API_URL: 'http://localhost:4000',
   PAYMENTS_API_KEY: 'example',
@@ -45,6 +46,8 @@ describe('envSchema', () => {
     { ...valid, OUTBOX_RELAY: 'yes' },
     { ...valid, DATABASE_URL: 'mysql://localhost/db' },
     { ...valid, PORT: '70000' },
+    { ...valid, REDIS_URL: undefined },
+    { ...valid, REDIS_URL: 'http://localhost:6380' },
     { ...valid, JWT_SECRET: undefined },
     { ...valid, JWT_SECRET: 'x'.repeat(31) },
     { ...valid, PAYMENTS_API_URL: 'ftp://localhost' },

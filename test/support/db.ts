@@ -11,6 +11,7 @@ import {
   restaurants,
   users,
 } from '../../src/db/schema.js';
+import { emptyRedis } from './redis.js';
 import type { User } from '../../src/users/user.js';
 import { TEST_DATABASE_URL } from './test-database-url.js';
 
@@ -22,6 +23,7 @@ export async function resetDb(db: NodePgDatabase): Promise<void> {
   await db.execute(
     sql`truncate ${idempotencyKeys}, ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
   );
+  await emptyRedis();
 }
 
 export async function addOwner(
