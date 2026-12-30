@@ -118,6 +118,16 @@ describe('Deliveries', () => {
     expect(await orderRow(id)).toMatchObject({ driverId, status: 'delivered' });
   });
 
+  it('shows the driver the city of a claimed order', async () => {
+    const id = await addReady();
+
+    const { body } = await act('claim', id).expect(200);
+
+    expect(body).toMatchObject({
+      restaurant: { id: restaurantId, name: 'Test Kitchen', city: 'Pune' },
+    });
+  });
+
   it('gives one order to exactly one of 10 drivers at once', async () => {
     const id = await addReady();
     const drivers: { id: number; token: string }[] = [];

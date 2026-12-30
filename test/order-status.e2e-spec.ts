@@ -217,6 +217,43 @@ describe('Order status', () => {
     await list('', customer).expect(403);
   });
 
+  it('shows an admin the customer, the driver and the last change of an order', async () => {
+    const driverId = await addUser(db, {
+      email: 'driver@example.com',
+      role: 'driver',
+    });
+    const waiting = await addOrder(db, { customerId, restaurantId });
+    const claimed = await addOrder(db, {
+      customerId,
+      restaurantId,
+      driverId,
+      status: 'ready',
+    });
+    const statusChangedAt = '2026-01-01T10:00:00.000Z';
+    await db
+      .update(orders)
+      .set({ statusChangedAt: new Date(statusChangedAt) })
+      .where(eq(orders.id, claimed));
+    const get = (path: string, token: string) =>
+      request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+    const all = await get('/admin/orders', admin);
+    expect(all.body).toMatchObject({
+      items: [
+        { id: claimed, customerId, driverId, statusChangedAt },
+        { id: waiting, customerId, driverId: null },
+      ],
+    });
+
+    // Not for the customer.
+    const mine = await get(`/orders/${claimed}`, customer);
+    expect(mine.body).not.toHaveProperty('driverId');
+    expect(mine.body).not.toHaveProperty('customerId');
+  });
+
   it('refuses an action from the wrong kind of user, whatever the route says', async () => {
     const id = await addOrder(db, { customerId, restaurantId });
 

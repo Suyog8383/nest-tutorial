@@ -2,7 +2,7 @@
 
 The backend of a food delivery app, built with NestJS and PostgreSQL to learn backend development one phase at a time.
 
-**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Payments, live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -20,9 +20,19 @@ npm run start:dev         # http://localhost:3000
 npm run provider          # in a second terminal: a fake payment provider
 ```
 
+Restart `npm run provider` each time you seed: order ids start again from 1, and it would still remember payments of the old orders.
+
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
 `npm run db:down` stops the database and keeps its data.
+
+The payment settings in `.env`:
+
+| Setting | Meaning |
+|---|---|
+| `PAYMENTS_API_URL`, `PAYMENTS_API_KEY` | Where the provider is, and our key for it |
+| `PAYMENTS_WEBHOOK_SECRET` | Checks that a message really comes from the provider |
+| `OUTBOX_RELAY` | `on` sends waiting refunds; with `off` they stay in the database |
 
 ### Example accounts
 
@@ -99,7 +109,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `GET /me/deliveries` | driver | Your deliveries, newest first |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
-| `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first |
+| `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first, with the customer, the driver and the last change |
 | `GET /admin/failed-refunds` | admin | Refunds that were given up, and why; at most 50, newest first |
 | `POST /admin/failed-refunds/:id/retry` | admin | Try a refund again, 10 more times |
 
@@ -173,6 +183,43 @@ curl -X POST localhost:3000/deliveries/$ORDER/deliver -H "Authorization: Bearer 
 ```
 
 The seed also adds one `paid`, one `accepted` and one `ready` order.
+
+### Payments and refunds
+
+```
+Customer            Our API               Provider
+   │ POST /orders/7/payment                  │
+   │──────────────────▶│ create payment      │
+   │                   │────────────────────▶│
+   │◀── checkoutUrl ───│◀────────────────────│
+   │ pays on the provider's page             │
+   │────────────────────────────────────────▶│
+   │                   │◀── signed webhook ──│   order 7 is paid
+```
+
+The card number never reaches us. When a paid order is cancelled or rejected, the refund is saved in the same transaction and sent right after. A payment that arrives too late, or with the wrong amount, is refunded too.
+
+To see a refund, place and pay an order as above, but don't accept it. Then:
+
+```bash
+curl -X POST localhost:3000/orders/$ORDER/cancel -H "Authorization: Bearer $CUSTOMER"
+curl localhost:3000/orders/$ORDER/payments -H "Authorization: Bearer $CUSTOMER"
+```
+
+The payment is `refund_pending`, and about a second later `refunded`.
+
+**When the provider doesn't answer:** pay another order, then freeze the provider with Ctrl+Z in its terminal. Cancelling still answers at once, and the payment stays `refund_pending`. Type `fg` to wake the provider up, and the refund arrives at the next try. Don't stop it with Ctrl+C: it forgets its payments, and a real provider doesn't.
+
+**When the provider refuses:** reject the seeded `paid` order. The fake provider doesn't know its payment, so an admin finds it in the list:
+
+```bash
+ADMIN=$(login admin)
+curl -X POST localhost:3000/restaurants/1/orders/1/reject -H "Authorization: Bearer $OWNER"
+curl localhost:3000/admin/failed-refunds -H "Authorization: Bearer $ADMIN"
+curl -X POST localhost:3000/admin/failed-refunds/PASTE_ID_HERE/retry -H "Authorization: Bearer $ADMIN"
+```
+
+Here a retry fails again. After a real outage, it works.
 
 ### List restaurants
 

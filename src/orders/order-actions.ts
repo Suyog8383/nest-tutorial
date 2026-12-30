@@ -15,8 +15,7 @@ export type OrderScope =
   | { by: 'owner'; userId: number; restaurantId: number }
   | { by: 'driver'; userId: number }
   /** Reaches an order only with a payment of exactly its total. */
-  | { by: 'provider'; amountPaise: number }
-  | { by: 'admin' };
+  | { by: 'provider'; amountPaise: number };
 
 type Rule = {
   by: OrderScope['by'];

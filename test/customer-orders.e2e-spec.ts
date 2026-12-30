@@ -76,7 +76,7 @@ describe('Customer orders', () => {
 
     expect(body).toEqual({
       id: 1,
-      restaurant: { id: restaurantId, name: 'Test Kitchen' },
+      restaurant: { id: restaurantId, name: 'Test Kitchen', city: 'Pune' },
       status: 'pending_payment',
       items: [
         { dishId: biryani, name: 'Biryani', pricePaise: 24900, quantity: 1 },

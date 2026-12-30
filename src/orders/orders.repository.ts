@@ -9,7 +9,9 @@ import { orderItems, orders, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 import type { TakenLine } from '../restaurants/stock.service.js';
 import type { OrderScope } from './order-actions.js';
+import { orderSchema } from './orders.schemas.js';
 import type {
+  AdminOrder,
   ListAllOrders,
   ListRestaurantOrders,
   Order,
@@ -79,16 +81,27 @@ export class OrdersRepository {
       desc(orders.id),
       1,
     );
-    return order ?? null;
+    return order ? withoutPeople(order) : null;
   }
 
-  async list(
-    scope: OrderScope,
+  /** The orders inside the scope, newest first. */
+  async list(scope: OrderScope, query: ListAllOrders): Promise<Page<Order>> {
+    const page = await this.newestFirst(this.inScope(scope), query);
+    return { ...page, items: page.items.map(withoutPeople) };
+  }
+
+  /** Everybody's orders, newest first. */
+  listForAdmin(query: ListAllOrders): Promise<Page<AdminOrder>> {
+    return this.newestFirst(undefined, query);
+  }
+
+  private async newestFirst(
+    condition: SQL | undefined,
     { status, after, limit }: ListAllOrders,
-  ): Promise<Page<Order>> {
+  ): Promise<Page<AdminOrder>> {
     const rows = await this.find(
       and(
-        this.inScope(scope),
+        condition,
         status ? eq(orders.status, status) : undefined,
         // Newest first, so the next page has smaller ids.
         after ? lt(orders.id, after) : undefined,
@@ -113,11 +126,11 @@ export class OrdersRepository {
       asc(orders.id),
       limit + 1,
     );
-    return toPage(rows, limit);
+    return toPage(rows.map(withoutPeople), limit);
   }
 
-  /** The orders this person can reach. Undefined means all of them. */
-  private inScope(scope: OrderScope): SQL | undefined {
+  /** The orders this person can reach. */
+  private inScope(scope: OrderScope): SQL {
     switch (scope.by) {
       case 'customer':
         return eq(orders.customerId, scope.userId);
@@ -138,8 +151,6 @@ export class OrdersRepository {
         return eq(orders.driverId, scope.userId);
       case 'provider':
         return eq(orders.totalPaise, scope.amountPaise);
-      case 'admin':
-        return undefined;
     }
   }
 
@@ -148,15 +159,22 @@ export class OrdersRepository {
     condition: SQL | undefined,
     order: SQL,
     limit: number,
-  ): Promise<Order[]> {
+  ): Promise<AdminOrder[]> {
     const rows = await this.db
       .select({
         id: orders.id,
-        restaurant: { id: restaurants.id, name: restaurants.name },
+        customerId: orders.customerId,
+        driverId: orders.driverId,
+        restaurant: {
+          id: restaurants.id,
+          name: restaurants.name,
+          city: restaurants.city,
+        },
         status: orders.status,
         totalPaise: orders.totalPaise,
         deliveryAddress: orders.deliveryAddress,
         createdAt: orders.createdAt,
+        statusChangedAt: orders.statusChangedAt,
       })
       .from(orders)
       .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
@@ -179,6 +197,7 @@ export class OrdersRepository {
     return rows.map((row) => ({
       ...row,
       createdAt: row.createdAt.toISOString(),
+      statusChangedAt: row.statusChangedAt.toISOString(),
       items: items
         .filter((item) => item.orderId === row.id)
         .map(({ dishId, name, pricePaise, quantity }) => ({
@@ -190,3 +209,6 @@ export class OrdersRepository {
     }));
   }
 }
+
+/** Leaves out what only an admin sees. */
+const withoutPeople = (order: AdminOrder): Order => orderSchema.parse(order);

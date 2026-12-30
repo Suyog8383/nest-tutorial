@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { pageSchema } from '../common/page.js';
 import { textSchema } from '../common/text.schema.js';
 import { orderStatus } from '../db/schema.js';
+import { restaurantSummarySchema } from '../restaurants/restaurants.responses.js';
 
 /** An id in a body: a number that fits PostgreSQL's `integer`. */
 const bodyId = z.int32().positive();
@@ -27,7 +28,7 @@ export const placeOrderSchema = z.strictObject({
 
 export const orderSchema = z.object({
   id: z.int().positive(),
-  restaurant: z.object({ id: z.int().positive(), name: z.string() }),
+  restaurant: restaurantSummarySchema,
   status: z.enum(orderStatus.enumValues),
   items: z.array(
     z.object({
@@ -42,6 +43,14 @@ export const orderSchema = z.object({
   totalPaise: z.int().positive().meta({ example: 49800 }),
   deliveryAddress: z.string(),
   createdAt: z.iso.datetime(),
+});
+
+/** What an admin sees: also who is involved, and since when. */
+export const adminOrderSchema = orderSchema.extend({
+  customerId: z.int().positive(),
+  /** Null until a driver claims the order. */
+  driverId: z.int().positive().nullable(),
+  statusChangedAt: z.iso.datetime(),
 });
 
 /** What the restaurant sees: it cooks, so it doesn't need the address. */
@@ -63,6 +72,7 @@ export const listAllOrdersSchema = pageSchema.extend({
 
 export type PlaceOrder = z.infer<typeof placeOrderSchema>;
 export type Order = z.infer<typeof orderSchema>;
+export type AdminOrder = z.infer<typeof adminOrderSchema>;
 export type RestaurantOrder = z.infer<typeof restaurantOrderSchema>;
 export type ListRestaurantOrders = z.infer<typeof listRestaurantOrdersSchema>;
 export type ListAllOrders = z.infer<typeof listAllOrdersSchema>;

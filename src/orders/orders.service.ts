@@ -15,6 +15,7 @@ import type { OrderAction, OrderScope } from './order-actions.js';
 import { OrdersRepository } from './orders.repository.js';
 import { restaurantOrderSchema } from './orders.schemas.js';
 import type {
+  AdminOrder,
   ListAllOrders,
   ListRestaurantOrders,
   Order,
@@ -128,6 +129,10 @@ export class OrdersService {
   /** Newest first. */
   list(scope: OrderScope, query: ListAllOrders): Promise<Page<Order>> {
     return this.orders.list(scope, query);
+  }
+
+  listForAdmin(query: ListAllOrders): Promise<Page<AdminOrder>> {
+    return this.orders.listForAdmin(query);
   }
 
   /** 404 when the order is missing or outside the scope. */
