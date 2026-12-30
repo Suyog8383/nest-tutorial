@@ -23,6 +23,6 @@ import { StockService } from './stock.service.js';
     StockService,
     MenuCache,
   ],
-  exports: [RestaurantsService, StockService],
+  exports: [RestaurantsService, StockService, MenuCache],
 })
 export class RestaurantsModule {}

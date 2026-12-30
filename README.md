@@ -263,7 +263,7 @@ curl 'localhost:3000/restaurants/1/menu'
 
 (`dishes` is shortened here.) Prices are in paise: `4500` is ₹45.00. A restaurant that is missing or not approved yet answers 404.
 
-Redis keeps each menu for 60 seconds, so most requests don't need the database. If Redis is down, menus come from the database. To look inside:
+Redis keeps each menu for 60 seconds, so most requests don't need the database. A change to the menu, or an order for a limited dish, deletes the copy, so customers see it at once. In the worst case, such as Redis failing at that moment, a menu is up to 60 seconds old. Orders never use the copy. If Redis is down, menus come from the database. To look inside:
 
 ```bash
 docker compose exec redis redis-cli --scan --pattern 'menu:*'

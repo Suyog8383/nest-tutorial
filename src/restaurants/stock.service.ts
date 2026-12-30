@@ -81,8 +81,11 @@ export class StockService {
     return taken;
   }
 
-  /** Returns what an order really took. Call it once per order. */
-  async giveBack(tx: Tx, orderId: number): Promise<void> {
+  /**
+   * Returns what an order really took. Call it once per order. False when it
+   * took nothing, so the menu is the same.
+   */
+  async giveBack(tx: Tx, orderId: number): Promise<boolean> {
     const lines = await tx
       .select({ dishId: dishes.id, quantity: orderItems.quantity })
       .from(orderItems)
@@ -101,5 +104,6 @@ export class StockService {
         .set({ quantity: sql`${dishes.quantity} + ${quantity}` })
         .where(eq(dishes.id, dishId));
     }
+    return lines.length > 0;
   }
 }

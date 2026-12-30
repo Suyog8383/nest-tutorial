@@ -8,6 +8,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page } from '../common/page.js';
 import type { Tx } from '../db/transaction.js';
 import { RefundsService } from '../payments/refunds.service.js';
+import { MenuCache } from '../restaurants/menu-cache.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
@@ -31,6 +32,7 @@ export class OrdersService {
     private readonly stock: StockService,
     private readonly restaurants: RestaurantsService,
     private readonly refunds: RefundsService,
+    private readonly menus: MenuCache,
   ) {}
 
   /**
@@ -42,7 +44,7 @@ export class OrdersService {
     customerId: number,
     { restaurantId, items, deliveryAddress }: PlaceOrder,
   ): Promise<Order> {
-    return this.db.transaction(async (tx) => {
+    const { order, tookStock } = await this.db.transaction(async (tx) => {
       const lines = await this.stock.take(tx, restaurantId, items);
       const totalPaise = lines.reduce(
         (sum, line) => sum + line.pricePaise * line.quantity,
@@ -53,8 +55,15 @@ export class OrdersService {
         { customerId, restaurantId, deliveryAddress, totalPaise },
         lines,
       );
-      return this.get(id, { by: 'customer', userId: customerId }, tx);
+      return {
+        order: await this.get(id, { by: 'customer', userId: customerId }, tx),
+        tookStock: lines.some((line) => line.tookStock),
+      };
     });
+    // After the commit. Before it, another request could still read the old
+    // number and save it again.
+    if (tookStock) await this.menus.forget(restaurantId);
+    return order;
   }
 
   /**
@@ -71,16 +80,18 @@ export class OrdersService {
       throw new Error(`${action} is for ${by}, not ${scope.by}`);
     }
 
+    let isMenuChanged = false;
     const isChanged = await this.db.transaction(async (tx) => {
       const changed = await this.orders.changeStatus(tx, id, scope, from, to);
       if (changed && givesBack) {
         await this.refunds.refundOrder(tx, id);
-        await this.stock.giveBack(tx, id);
+        isMenuChanged = await this.stock.giveBack(tx, id);
       }
       return changed;
     });
 
     const order = await this.get(id, scope);
+    if (isMenuChanged) await this.menus.forget(order.restaurant.id);
     if (!isChanged) {
       const status = order.status.replace('_', ' ');
       throw new ConflictException(
