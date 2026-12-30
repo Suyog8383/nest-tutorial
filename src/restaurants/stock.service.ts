@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { dishes, restaurants } from '../db/schema.js';
+import { dishes, orderItems, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 
 export type OrderLine = { dishId: number; quantity: number };
@@ -79,5 +79,23 @@ export class StockService {
       });
     }
     return taken;
+  }
+
+  /** Returns what an order really took. Call it once per order. */
+  async giveBack(tx: Tx, orderId: number): Promise<void> {
+    const lines = await tx
+      .select({ dishId: orderItems.dishId, quantity: orderItems.quantity })
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, orderId), orderItems.tookStock))
+      // Each update locks its dish, so the same id order as in take().
+      .orderBy(asc(orderItems.dishId));
+    for (const { dishId, quantity } of lines) {
+      if (dishId === null) continue; // the dish was deleted
+      await tx
+        .update(dishes)
+        // A dish without a limit stays that way: null plus 2 is null.
+        .set({ quantity: sql`${dishes.quantity} + ${quantity}` })
+        .where(eq(dishes.id, dishId));
+    }
   }
 }

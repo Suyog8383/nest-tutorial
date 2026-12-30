@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { toPage } from '../common/page.js';
@@ -8,7 +8,8 @@ import type { Page, PageQuery } from '../common/page.js';
 import { orderItems, orders, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 import type { TakenLine } from '../restaurants/stock.service.js';
-import type { Order } from './orders.schemas.js';
+import type { OrderScope } from './order-actions.js';
+import type { Order, OrderStatus } from './orders.schemas.js';
 
 type NewOrder = {
   customerId: number;
@@ -33,10 +34,35 @@ export class OrdersRepository {
     return id;
   }
 
-  /** Null when the order is missing or somebody else's. */
-  async findForCustomer(customerId: number, id: number): Promise<Order | null> {
+  /**
+   * Checks the status and changes it in one statement, so of two requests at
+   * the same moment only one succeeds. False when nothing changed.
+   */
+  async changeStatus(
+    tx: Tx,
+    id: number,
+    scope: OrderScope,
+    from: OrderStatus[],
+    to: OrderStatus,
+  ): Promise<boolean> {
+    const changed = await tx
+      .update(orders)
+      .set({ status: to, statusChangedAt: sql`now()` })
+      .where(
+        and(
+          eq(orders.id, id),
+          this.inScope(scope),
+          inArray(orders.status, from),
+        ),
+      )
+      .returning({ id: orders.id });
+    return changed.length > 0;
+  }
+
+  /** Null when the order is missing or outside the scope. */
+  async findOne(id: number, scope: OrderScope): Promise<Order | null> {
     const [order] = await this.find(
-      and(eq(orders.id, id), eq(orders.customerId, customerId)),
+      and(eq(orders.id, id), this.inScope(scope)),
       1,
     );
     return order ?? null;
@@ -55,6 +81,31 @@ export class OrdersRepository {
       limit + 1,
     );
     return toPage(rows, limit);
+  }
+
+  /** The orders this person can reach. Undefined means all of them. */
+  private inScope(scope: OrderScope): SQL | undefined {
+    switch (scope.by) {
+      case 'customer':
+        return eq(orders.customerId, scope.userId);
+      case 'owner':
+        return inArray(
+          orders.restaurantId,
+          this.db
+            .select({ id: restaurants.id })
+            .from(restaurants)
+            .where(
+              and(
+                eq(restaurants.id, scope.restaurantId),
+                eq(restaurants.ownerId, scope.userId),
+              ),
+            ),
+        );
+      case 'driver':
+        return eq(orders.driverId, scope.userId);
+      case 'admin':
+        return undefined;
+    }
   }
 
   /** Newest first. Two queries, however many orders there are. */

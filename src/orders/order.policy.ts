@@ -10,4 +10,8 @@ export class OrderPolicy {
   order(user: User | null): boolean {
     return user?.role === 'customer';
   }
+
+  manageAll(user: User | null): boolean {
+    return user?.role === 'admin';
+  }
 }

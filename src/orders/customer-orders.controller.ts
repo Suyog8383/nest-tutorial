@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
@@ -45,6 +53,19 @@ export class CustomerOrdersController {
     @CurrentUser() user: User,
     @Param('id', { schema: idSchema }) id: number,
   ): Promise<Order> {
-    return this.orders.get(user.id, id);
+    return this.orders.get(id, { by: 'customer', userId: user.id });
+  }
+
+  @ApiOkResponse({ standardSchema: orderSchema })
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+  ): Promise<Order> {
+    return this.orders.perform('cancel', id, {
+      by: 'customer',
+      userId: user.id,
+    });
   }
 }

@@ -63,7 +63,7 @@ describe('Orders at the same moment', () => {
       tokens.map((token) => place(token, [{ dishId, quantity: 1 }])),
     );
 
-    expect(statuses.toSorted()).toEqual([
+    expect(statuses.toSorted((a, b) => a - b)).toEqual([
       ...Array<number>(3).fill(201),
       ...Array<number>(7).fill(409),
     ]);
@@ -90,6 +90,35 @@ describe('Orders at the same moment', () => {
 
     expect(statuses).toEqual(Array<number>(20).fill(201));
     expect(await quantities()).toEqual([80, 80, 80, 80, 80]);
+  });
+
+  it('finishes cancels and new orders for the same dishes', async () => {
+    const lines: object[] = [];
+    for (let i = 0; i < 5; i++) {
+      const dishId = await addDish(db, {
+        restaurantId,
+        name: `Dish ${i}`,
+        quantity: 100,
+      });
+      lines.push({ dishId, quantity: 1 });
+    }
+    // Saved in reverse, so returning them in saved order would be risky.
+    for (const token of tokens) await place(token, lines.toReversed());
+
+    const statuses = await Promise.all(
+      tokens.flatMap((token, i) => [
+        place(token, lines),
+        request(app.getHttpServer())
+          .post(`/orders/${i + 1}/cancel`)
+          .set('Authorization', `Bearer ${token}`)
+          .then(({ status }) => status),
+      ]),
+    );
+
+    expect(statuses).toEqual(
+      Array.from({ length: 20 }, (_, i) => (i % 2 ? 200 : 201)),
+    );
+    expect(await quantities()).toEqual([90, 90, 90, 90, 90]);
   });
 
   it('charges the total of the saved prices while the owner changes them', async () => {

@@ -1,8 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page, PageQuery } from '../common/page.js';
 import { StockService } from '../restaurants/stock.service.js';
+import { ORDER_ACTIONS } from './order-actions.js';
+import type { OrderAction, OrderScope } from './order-actions.js';
 import { OrdersRepository } from './orders.repository.js';
 import type { Order, PlaceOrder } from './orders.schemas.js';
 
@@ -31,15 +37,46 @@ export class OrdersService {
         lines,
       );
     });
-    return this.get(customerId, id);
+    return this.get(id, { by: 'customer', userId: customerId });
+  }
+
+  /**
+   * Moves an order to its next status. 404 when the order is outside the
+   * scope, 409 when its status doesn't allow the action.
+   */
+  async perform(
+    action: OrderAction,
+    id: number,
+    scope: OrderScope,
+  ): Promise<Order> {
+    const { by, from, to, returnsStock } = ORDER_ACTIONS[action];
+    if (scope.by !== by) {
+      throw new Error(`${action} is for ${by}, not ${scope.by}`);
+    }
+
+    const isChanged = await this.db.transaction(async (tx) => {
+      const changed = await this.orders.changeStatus(tx, id, scope, from, to);
+      if (changed && returnsStock) await this.stock.giveBack(tx, id);
+      return changed;
+    });
+
+    const order = await this.get(id, scope);
+    if (!isChanged) {
+      const status = order.status.replace('_', ' ');
+      throw new ConflictException(
+        `This can't be done while the order is ${status}`,
+      );
+    }
+    return order;
   }
 
   list(customerId: number, query: PageQuery): Promise<Page<Order>> {
     return this.orders.listForCustomer(customerId, query);
   }
 
-  async get(customerId: number, id: number): Promise<Order> {
-    const order = await this.orders.findForCustomer(customerId, id);
+  /** 404 when the order is missing or outside the scope. */
+  async get(id: number, scope: OrderScope): Promise<Order> {
+    const order = await this.orders.findOne(id, scope);
     if (!order) throw new NotFoundException('Order not found');
     return order;
   }
