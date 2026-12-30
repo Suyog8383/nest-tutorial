@@ -11,6 +11,10 @@ export class OrderPolicy {
     return user?.role === 'customer';
   }
 
+  handle(user: User | null): boolean {
+    return user?.role === 'restaurant_owner';
+  }
+
   manageAll(user: User | null): boolean {
     return user?.role === 'admin';
   }

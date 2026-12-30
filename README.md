@@ -83,6 +83,10 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
 | `POST /orders/:id/cancel` | customer | Cancel an order the restaurant hasn't accepted yet |
+| `GET /restaurants/:id/orders?status=paid` | owner | Your restaurant's orders by status, oldest first |
+| `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
+| `POST /restaurants/:id/orders/:orderId/reject` | owner | Reject a paid order |
+| `POST /restaurants/:id/orders/:orderId/ready` | owner | The food is ready to pick up |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
 | `POST /admin/orders/:id/mark-paid` | admin | Mark an order paid, until real payments arrive in phase 4 |

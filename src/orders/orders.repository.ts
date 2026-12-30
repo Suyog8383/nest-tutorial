@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { toPage } from '../common/page.js';
@@ -9,7 +9,11 @@ import { orderItems, orders, restaurants } from '../db/schema.js';
 import type { Tx } from '../db/transaction.js';
 import type { TakenLine } from '../restaurants/stock.service.js';
 import type { OrderScope } from './order-actions.js';
-import type { Order, OrderStatus } from './orders.schemas.js';
+import type {
+  ListRestaurantOrders,
+  Order,
+  OrderStatus,
+} from './orders.schemas.js';
 
 type NewOrder = {
   customerId: number;
@@ -63,6 +67,7 @@ export class OrdersRepository {
   async findOne(id: number, scope: OrderScope): Promise<Order | null> {
     const [order] = await this.find(
       and(eq(orders.id, id), this.inScope(scope)),
+      desc(orders.id),
       1,
     );
     return order ?? null;
@@ -78,6 +83,24 @@ export class OrdersRepository {
         // Newest first, so the next page has smaller ids.
         after ? lt(orders.id, after) : undefined,
       ),
+      desc(orders.id),
+      limit + 1,
+    );
+    return toPage(rows, limit);
+  }
+
+  /** Oldest first: whoever waits longest is served first. */
+  async listForRestaurant(
+    restaurantId: number,
+    { status, after, limit }: ListRestaurantOrders,
+  ): Promise<Page<Order>> {
+    const rows = await this.find(
+      and(
+        eq(orders.restaurantId, restaurantId),
+        eq(orders.status, status),
+        after ? gt(orders.id, after) : undefined,
+      ),
+      asc(orders.id),
       limit + 1,
     );
     return toPage(rows, limit);
@@ -108,9 +131,10 @@ export class OrdersRepository {
     }
   }
 
-  /** Newest first. Two queries, however many orders there are. */
+  /** Two queries, however many orders there are. */
   private async find(
     condition: SQL | undefined,
+    order: SQL,
     limit: number,
   ): Promise<Order[]> {
     const rows = await this.db
@@ -125,7 +149,7 @@ export class OrdersRepository {
       .from(orders)
       .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
       .where(condition)
-      .orderBy(desc(orders.id))
+      .orderBy(order)
       .limit(limit);
     if (rows.length === 0) return [];
 

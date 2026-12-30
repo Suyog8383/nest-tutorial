@@ -19,6 +19,6 @@ import { StockService } from './stock.service.js';
     RestaurantPolicy,
     StockService,
   ],
-  exports: [StockService],
+  exports: [RestaurantsService, StockService],
 })
 export class RestaurantsModule {}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageSchema } from '../common/page.js';
 import { textSchema } from '../common/text.schema.js';
 import { orderStatus } from '../db/schema.js';
 
@@ -43,6 +44,21 @@ export const orderSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 
+/** What the restaurant sees: it cooks, so it doesn't need the address. */
+export const restaurantOrderSchema = orderSchema.omit({
+  deliveryAddress: true,
+});
+
+/** Unpaid orders are not the restaurant's business yet. */
+export const listRestaurantOrdersSchema = pageSchema.extend({
+  status: z
+    .enum(orderStatus.enumValues)
+    .exclude(['pending_payment'])
+    .default('paid'),
+});
+
 export type PlaceOrder = z.infer<typeof placeOrderSchema>;
 export type Order = z.infer<typeof orderSchema>;
+export type RestaurantOrder = z.infer<typeof restaurantOrderSchema>;
+export type ListRestaurantOrders = z.infer<typeof listRestaurantOrdersSchema>;
 export type OrderStatus = Order['status'];

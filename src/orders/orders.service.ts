@@ -6,11 +6,18 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page, PageQuery } from '../common/page.js';
+import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
 import type { OrderAction, OrderScope } from './order-actions.js';
 import { OrdersRepository } from './orders.repository.js';
-import type { Order, PlaceOrder } from './orders.schemas.js';
+import { restaurantOrderSchema } from './orders.schemas.js';
+import type {
+  ListRestaurantOrders,
+  Order,
+  PlaceOrder,
+  RestaurantOrder,
+} from './orders.schemas.js';
 
 @Injectable()
 export class OrdersService {
@@ -18,6 +25,7 @@ export class OrdersService {
     @InjectDrizzle() private readonly db: NodePgDatabase,
     private readonly orders: OrdersRepository,
     private readonly stock: StockService,
+    private readonly restaurants: RestaurantsService,
   ) {}
 
   /** All or nothing: any error undoes the taken stock and the order. */
@@ -70,6 +78,31 @@ export class OrdersService {
     return order;
   }
 
+  async listForRestaurant(
+    ownerId: number,
+    restaurantId: number,
+    query: ListRestaurantOrders,
+  ): Promise<Page<RestaurantOrder>> {
+    await this.restaurants.assertOwned(ownerId, restaurantId);
+    const page = await this.orders.listForRestaurant(restaurantId, query);
+    return { ...page, items: page.items.map(forRestaurant) };
+  }
+
+  async performForRestaurant(
+    action: 'accept' | 'reject' | 'markReady',
+    ownerId: number,
+    restaurantId: number,
+    orderId: number,
+  ): Promise<RestaurantOrder> {
+    return forRestaurant(
+      await this.perform(action, orderId, {
+        by: 'owner',
+        userId: ownerId,
+        restaurantId,
+      }),
+    );
+  }
+
   list(customerId: number, query: PageQuery): Promise<Page<Order>> {
     return this.orders.listForCustomer(customerId, query);
   }
@@ -81,3 +114,7 @@ export class OrdersService {
     return order;
   }
 }
+
+/** Keeps only the fields in the schema, so the address is left out. */
+const forRestaurant = (order: Order): RestaurantOrder =>
+  restaurantOrderSchema.parse(order);

@@ -71,14 +71,19 @@ export class RestaurantsService {
     return found(await this.restaurants.approve(id), 'Restaurant');
   }
 
+  /** 404 when the restaurant is missing or somebody else's. */
+  async assertOwned(ownerId: number, id: number): Promise<void> {
+    if (!(await this.restaurants.isOwned(ownerId, id))) {
+      throw new NotFoundException('Restaurant not found');
+    }
+  }
+
   async addDish(
     ownerId: number,
     restaurantId: number,
     values: CreateDish,
   ): Promise<Dish> {
-    if (!(await this.restaurants.isOwned(ownerId, restaurantId))) {
-      throw new NotFoundException('Restaurant not found');
-    }
+    await this.assertOwned(ownerId, restaurantId);
     const dish = await this.restaurants.addDish(restaurantId, values);
     if (!dish) throw new ConflictException(DISH_NAME_TAKEN);
     return dish;
