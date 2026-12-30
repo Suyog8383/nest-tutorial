@@ -54,7 +54,8 @@ describe('API docs', () => {
   it('lists every endpoint in the README, and no others', () => {
     const names = operations().map(({ name }) => name);
 
-    expect(names.toSorted()).toEqual(readmeEndpoints().toSorted());
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    expect(names.toSorted(byName)).toEqual(readmeEndpoints().toSorted(byName));
   });
 
   it('describes the sign-up body from its validation rules', () => {
