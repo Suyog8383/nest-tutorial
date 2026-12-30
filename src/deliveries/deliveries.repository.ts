@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { orders, restaurants } from '../db/schema.js';
 import type { AvailableOrders, ListAvailable } from './deliveries.schemas.js';
@@ -13,7 +13,10 @@ export class DeliveriesRepository {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
   /** Longest waiting first. */
-  async listAvailable({ limit }: ListAvailable): Promise<AvailableOrders> {
+  async listAvailable({
+    city,
+    limit,
+  }: ListAvailable): Promise<AvailableOrders> {
     const rows = await this.db
       .select({
         id: orders.id,
@@ -27,7 +30,12 @@ export class DeliveriesRepository {
       })
       .from(orders)
       .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
-      .where(isAvailable)
+      .where(
+        and(
+          isAvailable,
+          city ? sql`lower(${restaurants.city}) = lower(${city})` : undefined,
+        ),
+      )
       .orderBy(asc(orders.statusChangedAt), asc(orders.id))
       .limit(limit);
     return {

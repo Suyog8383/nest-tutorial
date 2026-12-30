@@ -84,6 +84,23 @@ describe('Deliveries', () => {
     expect((short.body as { items: object[] }).items).toHaveLength(1);
   });
 
+  it('shows a new order in one city behind 50 old ones in another', async () => {
+    const mumbai = await addRestaurant(db, {
+      ownerId: await addOwner(db, 'mumbai@example.com'),
+      city: 'Mumbai',
+    });
+    for (let i = 0; i < 50; i++) {
+      await addOrder(db, { customerId, restaurantId: mumbai, status: 'ready' });
+    }
+    const id = await addReady();
+
+    const { body } = await get('/deliveries/available?city=pune').expect(200);
+
+    const { items } = body as { items: { id: number }[] };
+    expect(items.map((item) => item.id)).toEqual([id]);
+    await get('/deliveries/available?city=').expect(400);
+  });
+
   it('claims, picks up and delivers an order', async () => {
     const id = await addReady();
 

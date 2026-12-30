@@ -121,6 +121,50 @@ describe('Orders at the same moment', () => {
     expect(await quantities()).toEqual([90, 90, 90, 90, 90]);
   });
 
+  it('cancels orders while the owner renames dishes to taken names', async () => {
+    const lines: { dishId: number; quantity: number }[] = [];
+    for (let i = 0; i < 20; i++) {
+      const dishId = await addDish(db, {
+        restaurantId,
+        name: `Dish ${i}`,
+        quantity: 100,
+      });
+      lines.push({ dishId, quantity: 1 });
+    }
+    for (const token of tokens) await place(token, lines);
+    const rename = async (dishId: number, name: string) => {
+      const { status } = await request(app.getHttpServer())
+        .patch(`/restaurants/${restaurantId}/dishes/${dishId}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name });
+      return status;
+    };
+    const cancel = async (id: number, token: string) => {
+      const { status } = await request(app.getHttpServer())
+        .post(`/orders/${id}/cancel`)
+        .set('Authorization', `Bearer ${token}`);
+      return status;
+    };
+
+    // Later dishes take the names of earlier ones, which cancelling changes
+    // first: each side could end up waiting for the other.
+    const [cancels, renames] = await Promise.all([
+      Promise.all(tokens.map((token, i) => cancel(i + 1, token))),
+      Promise.all(
+        lines
+          .slice(10)
+          .flatMap(({ dishId }, i) => [
+            rename(dishId, `Dish ${i}`),
+            rename(dishId, `Dish ${i + 1}`),
+          ]),
+      ),
+    ]);
+
+    expect(cancels).toEqual(Array<number>(10).fill(200));
+    expect(renames).toEqual(Array<number>(20).fill(409));
+    expect(await quantities()).toEqual(Array<number>(20).fill(100));
+  }, 20_000);
+
   it('charges the total of the saved prices while the owner changes them', async () => {
     const dishId = await addDish(db, {
       restaurantId,

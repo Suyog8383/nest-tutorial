@@ -87,7 +87,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
 | `POST /restaurants/:id/orders/:orderId/reject` | owner | Reject a paid order |
 | `POST /restaurants/:id/orders/:orderId/ready` | owner | The food is ready to pick up |
-| `GET /deliveries/available` | driver | Ready orders without a driver, longest waiting first; no address yet |
+| `GET /deliveries/available?city=pune` | driver | Ready orders without a driver, at most 50, longest waiting first; no address yet |
 | `POST /deliveries/:orderId/claim` | driver | Take an order; one at a time |
 | `POST /deliveries/:orderId/pick-up` | driver | You have the food |
 | `POST /deliveries/:orderId/deliver` | driver | The customer has the food |

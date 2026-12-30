@@ -84,13 +84,17 @@ export class StockService {
   /** Returns what an order really took. Call it once per order. */
   async giveBack(tx: Tx, orderId: number): Promise<void> {
     const lines = await tx
-      .select({ dishId: orderItems.dishId, quantity: orderItems.quantity })
+      .select({ dishId: dishes.id, quantity: orderItems.quantity })
       .from(orderItems)
+      // Leaves out dishes that were deleted after they were ordered.
+      .innerJoin(dishes, eq(dishes.id, orderItems.dishId))
       .where(and(eq(orderItems.orderId, orderId), orderItems.tookStock))
-      // Each update locks its dish, so the same id order as in take().
-      .orderBy(asc(orderItems.dishId));
+      // Locks every dish before changing the first one, in the same order as
+      // take(). Otherwise an owner renaming a dish could wait for a dish we
+      // changed, while we wait for theirs.
+      .orderBy(asc(dishes.id))
+      .for('update', { of: dishes });
     for (const { dishId, quantity } of lines) {
-      if (dishId === null) continue; // the dish was deleted
       await tx
         .update(dishes)
         // A dish without a limit stays that way: null plus 2 is null.
