@@ -1,0 +1,50 @@
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { idSchema, pageOf, pageSchema } from '../common/page.js';
+import type { Page, PageQuery } from '../common/page.js';
+import type { User } from '../users/user.js';
+import { OrderPolicy } from './order.policy.js';
+import { orderSchema, placeOrderSchema } from './orders.schemas.js';
+import type { Order, PlaceOrder } from './orders.schemas.js';
+import { OrdersService } from './orders.service.js';
+
+/** What a customer may do with their own orders. */
+@ApiBearerAuth()
+@Can(OrderPolicy, 'order')
+@Controller('orders')
+export class CustomerOrdersController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @ApiCreatedResponse({ standardSchema: orderSchema })
+  @Post()
+  place(
+    @CurrentUser() user: User,
+    @Body({ schema: placeOrderSchema }) body: PlaceOrder,
+  ): Promise<Order> {
+    return this.orders.place(user.id, body);
+  }
+
+  @ApiOkResponse({ standardSchema: pageOf(orderSchema) })
+  @Get()
+  list(
+    @CurrentUser() user: User,
+    @Query({ schema: pageSchema }) query: PageQuery,
+  ): Promise<Page<Order>> {
+    return this.orders.list(user.id, query);
+  }
+
+  @ApiOkResponse({ standardSchema: orderSchema })
+  @Get(':id')
+  get(
+    @CurrentUser() user: User,
+    @Param('id', { schema: idSchema }) id: number,
+  ): Promise<Order> {
+    return this.orders.get(user.id, id);
+  }
+}

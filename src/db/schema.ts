@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -10,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const userRole = pgEnum('user_role', [
@@ -22,6 +24,17 @@ export const userRole = pgEnum('user_role', [
 export const restaurantStatus = pgEnum('restaurant_status', [
   'pending',
   'approved',
+]);
+
+export const orderStatus = pgEnum('order_status', [
+  'pending_payment',
+  'paid',
+  'accepted',
+  'rejected',
+  'ready',
+  'picked_up',
+  'delivered',
+  'cancelled',
 ]);
 
 export const users = pgTable(
@@ -86,6 +99,69 @@ export const dishes = pgTable(
     unique('dishes_restaurant_name_unique').on(t.restaurantId, t.name),
     check('dishes_price_positive', sql`${t.pricePaise} > 0`),
     check('dishes_quantity_not_negative', sql`${t.quantity} >= 0`),
+  ],
+);
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    restaurantId: integer('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'restrict' }),
+    /** Null until a driver claims the order. */
+    driverId: integer('driver_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
+    status: orderStatus().notNull().default('pending_payment'),
+    /** Whole paise. A big order doesn't fit in an integer. */
+    totalPaise: bigint('total_paise', { mode: 'number' }).notNull(),
+    deliveryAddress: text('delivery_address').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    statusChangedAt: timestamp('status_changed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check('orders_total_positive', sql`${t.totalPaise} > 0`),
+    // Each serves one person's list, in id order.
+    index('orders_customer_id_idx').on(t.customerId, t.id),
+    index('orders_restaurant_status_idx').on(t.restaurantId, t.status, t.id),
+    index('orders_driver_id_idx').on(t.driverId, t.id),
+    // A driver carries one order at a time.
+    uniqueIndex('orders_one_active_per_driver')
+      .on(t.driverId)
+      .where(sql`${t.status} in ('ready', 'picked_up')`),
+  ],
+);
+
+/** What was ordered. Name and price are copies: the menu may change later. */
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    /** Null when the dish was deleted after it was ordered. */
+    dishId: integer('dish_id').references(() => dishes.id, {
+      onDelete: 'set null',
+    }),
+    name: text().notNull(),
+    pricePaise: integer('price_paise').notNull(),
+    quantity: integer().notNull(),
+    /** True when the dish was limited, so cancelling returns only what was taken. */
+    tookStock: boolean('took_stock').notNull(),
+  },
+  (t) => [
+    check('order_items_quantity_positive', sql`${t.quantity} > 0`),
+    index('order_items_order_id_idx').on(t.orderId),
+    index('order_items_dish_id_idx').on(t.dishId),
   ],
 );
 

@@ -5,6 +5,7 @@ import { RestaurantPolicy } from './restaurant.policy.js';
 import { RestaurantsController } from './restaurants.controller.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import { RestaurantsService } from './restaurants.service.js';
+import { StockService } from './stock.service.js';
 
 @Module({
   controllers: [
@@ -12,6 +13,12 @@ import { RestaurantsService } from './restaurants.service.js';
     OwnerRestaurantsController,
     AdminRestaurantsController,
   ],
-  providers: [RestaurantsService, RestaurantsRepository, RestaurantPolicy],
+  providers: [
+    RestaurantsService,
+    RestaurantsRepository,
+    RestaurantPolicy,
+    StockService,
+  ],
+  exports: [StockService],
 })
 export class RestaurantsModule {}

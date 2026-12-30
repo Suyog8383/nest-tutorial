@@ -80,6 +80,8 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
 | `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable`, `quantity` (left out or `null`: no limit) |
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
+| `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
+| `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
 | `GET /admin/restaurants?status=pending` | admin | Restaurants by status |
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
 
@@ -89,7 +91,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 401 | Not logged in, or a wrong or expired token |
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
-| 409 | The email or dish name is already taken |
+| 409 | The email or dish name is already taken, or a dish is sold out or not available |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
 Login allows 5 attempts per email and 30 per IP address every 15 minutes. Restarting the app resets the counts.

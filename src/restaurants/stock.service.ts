@@ -1,0 +1,78 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { dishes, restaurants } from '../db/schema.js';
+import type { Tx } from '../db/transaction.js';
+
+export type OrderLine = { dishId: number; quantity: number };
+
+/** A line with the dish's name and price at this moment. */
+export type TakenLine = OrderLine & {
+  name: string;
+  pricePaise: number;
+  /** False for a dish without a limit: nothing was taken from it. */
+  tookStock: boolean;
+};
+
+/** Changes dish quantities, always inside the caller's transaction. */
+@Injectable()
+export class StockService {
+  /**
+   * Takes the ordered pieces. Throws 404 or 409 when a line can't be ordered;
+   * the caller's transaction then undoes the lines taken before it.
+   */
+  async take(
+    tx: Tx,
+    restaurantId: number,
+    lines: OrderLine[],
+  ): Promise<TakenLine[]> {
+    const isOpen = await tx.$count(
+      restaurants,
+      and(eq(restaurants.id, restaurantId), eq(restaurants.status, 'approved')),
+    );
+    if (!isOpen) throw new NotFoundException('Restaurant not found');
+
+    const rows = await tx
+      .select()
+      .from(dishes)
+      .where(
+        and(
+          eq(dishes.restaurantId, restaurantId),
+          inArray(
+            dishes.id,
+            lines.map((line) => line.dishId),
+          ),
+        ),
+      );
+    const dishById = new Map(rows.map((dish) => [dish.id, dish]));
+
+    const taken: TakenLine[] = [];
+    for (const line of lines) {
+      const dish = dishById.get(line.dishId);
+      if (!dish) throw new NotFoundException('Dish not found');
+      if (!dish.isAvailable) {
+        throw new ConflictException(`${dish.name} is not available`);
+      }
+      const tookStock = dish.quantity !== null;
+      if (dish.quantity !== null) {
+        if (dish.quantity < line.quantity) {
+          throw new ConflictException(`Not enough left of ${dish.name}`);
+        }
+        await tx
+          .update(dishes)
+          .set({ quantity: sql`${dishes.quantity} - ${line.quantity}` })
+          .where(eq(dishes.id, dish.id));
+      }
+      taken.push({
+        ...line,
+        name: dish.name,
+        pricePaise: dish.pricePaise,
+        tookStock,
+      });
+    }
+    return taken;
+  }
+}
