@@ -11,11 +11,13 @@ You need Node.js and Docker.
 ```bash
 cp -n .env.example .env   # your settings; -n keeps an existing .env
 openssl rand -base64 32   # paste the result into .env as JWT_SECRET
+echo "whsec_$(openssl rand -base64 32)"   # and this one as PAYMENTS_WEBHOOK_SECRET
 npm install
 npm run db:up             # start PostgreSQL in Docker, on port 5433
 npm run db:migrate        # create the tables
 npm run db:seed           # delete all data, then add example data
 npm run start:dev         # http://localhost:3000
+npm run provider          # in a second terminal: a fake payment provider
 ```
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
@@ -82,6 +84,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
 | `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress` |
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
+| `POST /orders/:id/payment` | customer | Get the provider's page to pay for an order |
 | `POST /orders/:id/cancel` | customer | Cancel an order the restaurant hasn't accepted yet |
 | `GET /restaurants/:id/orders?status=paid` | owner | Your restaurant's orders by status, oldest first |
 | `POST /restaurants/:id/orders/:orderId/accept` | owner | Accept a paid order |
@@ -104,6 +107,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
 | 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |
+| 502, 504 | The payment provider failed or didn't answer; try again |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
 Rate limits, per IP address:

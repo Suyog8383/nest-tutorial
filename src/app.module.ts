@@ -13,6 +13,7 @@ import type { Env } from './config/env.js';
 import { throttling } from './config/throttling.js';
 import { DeliveriesModule } from './deliveries/deliveries.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -61,6 +62,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     RestaurantsModule,
     OrdersModule,
+    PaymentsModule,
     DeliveriesModule,
   ],
   providers: [
