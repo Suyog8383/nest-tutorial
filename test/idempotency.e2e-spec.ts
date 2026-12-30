@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { dishes, orders } from '../src/db/schema.js';
+import { OrdersRepository } from '../src/orders/orders.repository.js';
 import { StockService } from '../src/restaurants/stock.service.js';
 import { createTestApp, listenLocally, tokenFor } from './support/app.js';
 import {
@@ -150,6 +151,19 @@ describe('Placing an order again with the same key', () => {
     await place(key).expect(201);
 
     expect(await db.$count(orders)).toBe(1);
+  });
+
+  it('makes one order when reading the saved order fails once', async () => {
+    const key = randomUUID();
+    vi.spyOn(app.get(OrdersRepository), 'findOne').mockRejectedValueOnce(
+      new Error('The database is gone'),
+    );
+    await place(key).expect(500);
+
+    await place(key).expect(201);
+
+    expect(await db.$count(orders)).toBe(1);
+    expect(await stock()).toBe(9);
   });
 
   it('remembers the key after a restart', async () => {

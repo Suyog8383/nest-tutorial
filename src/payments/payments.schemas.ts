@@ -36,6 +36,12 @@ export const paymentEventSchema = z.object({
   }),
 });
 
+/** Enough to find a payment in a message we can't read. */
+export const unreadablePaymentSchema = z.object({
+  type: z.literal('payment.succeeded'),
+  data: z.object({ id: z.string().max(200) }),
+});
+
 export type PaymentEvent = z.infer<typeof paymentEventSchema>;
 
 /** The id of the message that asked for the refund. */

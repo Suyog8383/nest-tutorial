@@ -111,7 +111,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /admin/restaurants/:id/approve` | admin | Show a restaurant to customers |
 | `GET /admin/orders?status=paid` | admin | All orders, or those with one status, newest first, with the customer, the driver and the last change |
 | `GET /admin/failed-refunds` | admin | Refunds that were given up, and why; at most 50, newest first |
-| `POST /admin/failed-refunds/:id/retry` | admin | Try a refund again, 10 more times |
+| `POST /admin/failed-refunds/:id/retry` | admin | Try a refund again, 30 more times |
 
 | Status | Meaning |
 |---|---|
@@ -136,7 +136,7 @@ Restarting the app resets the counts.
 
 ### Retrying an order safely
 
-`POST /orders` needs an `Idempotency-Key` header, so a lost answer or a second tap can't make two orders. The app makes a random key when the customer taps "Place order", and sends the same key when it retries. For 24 hours, the same key gets:
+`POST /orders` needs an `Idempotency-Key` header, so a lost answer or a second tap doesn't make two orders. The app makes a random key when the customer taps "Place order", and sends the same key when it retries. For 24 hours, the same key gets:
 
 | Situation | Answer |
 |---|---|
@@ -147,6 +147,8 @@ Restarting the app resets the counts.
 
 After fixing the problem, such as a dish that was sold out, send a new key.
 
+One gap is left: if the server crashes after saving the order but before saving its answer, a retry makes a second, unpaid order.
+
 ### An order's life
 
 ```
@@ -155,7 +157,7 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
        └→ cancelled ←┘             (customer)
 ```
 
-Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again, up to 10 times in a few minutes. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
+Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 
 To follow one order, log in as each person and keep the tokens:
 

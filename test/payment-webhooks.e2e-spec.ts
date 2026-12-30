@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { signWebhook } from '@nestjs/webhooks/testing';
 import { eq } from 'drizzle-orm';
@@ -148,6 +149,19 @@ describe('Payment webhooks', () => {
       expect(await statusOfOrder()).toBe('pending_payment');
     },
   );
+
+  it('reports a payment it cannot read as an error, with its id', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error');
+    const { data, ...rest } = event();
+
+    await send(sign({ ...rest, data: { ...data, currency: 'USD' } }));
+    await send(sign(event('payment.disputed')));
+
+    expect(error.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining('"pay_1"'),
+    ]);
+    error.mockRestore();
+  });
 
   it('has no rate limit, because the provider sends many at once', async () => {
     for (let i = 0; i < 101; i++) await send(sign()).expect(200);

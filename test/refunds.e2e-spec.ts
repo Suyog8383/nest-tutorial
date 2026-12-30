@@ -254,7 +254,7 @@ describe('Refunds', () => {
       post(`/admin/failed-refunds/${id}/retry`, token);
     /** Tries the refund until the relay gives up. */
     const useAllTries = async () => {
-      for (let i = 1; i < 10; i++) {
+      for (let i = 1; i < 30; i++) {
         expect(await runRelay()).toMatchObject({ retried: 1 });
         await skipWait();
       }
@@ -270,11 +270,11 @@ describe('Refunds', () => {
       return { ...order, refundId: refund.id };
     };
 
-    it('gives up after 10 failures, and shows the refund to an admin', async () => {
+    it('gives up after 30 failures, and shows the refund to an admin', async () => {
       const { id } = await paidOrder();
       await cancel(id).expect(200);
       expect(await failedRefunds()).toEqual([]);
-      provider.failNext(10);
+      provider.failNext(30);
 
       await useAllTries();
 
@@ -291,6 +291,38 @@ describe('Refunds', () => {
         },
       ]);
     });
+
+    it('keeps trying for hours, with at most 15 minutes between tries', async () => {
+      const { id } = await paidOrder();
+      await cancel(id).expect(200);
+      provider.failNext(29);
+      const waits: number[] = [];
+
+      for (let i = 0; i < 29; i++) {
+        await runRelay();
+        const { rows } = await db.execute<{ wait: string }>(
+          sql`select available_at - ${Date.now()}::bigint as wait from nest_outbox.messages`,
+        );
+        waits.push(Number(rows[0].wait));
+        await skipWait();
+      }
+
+      const total = waits.reduce((sum, wait) => sum + wait, 0);
+      expect(waits[0]).toBeLessThanOrEqual(1000);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(15 * 60_000);
+      expect(total).toBeGreaterThan(2 * 60 * 60_000);
+    });
+
+    it.each([401, 403])(
+      'tries again after a %d: our key is wrong, not the refund',
+      async (status) => {
+        const { id } = await paidOrder();
+        await cancel(id).expect(200);
+        provider.failNext(1, status);
+
+        expect(await runRelay()).toMatchObject({ retried: 1 });
+      },
+    );
 
     it('gives up at once when the provider refuses the refund', async () => {
       const { id } = await paidOrder();

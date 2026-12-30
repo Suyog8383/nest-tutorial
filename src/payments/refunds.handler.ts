@@ -53,7 +53,8 @@ function isRefused(error: unknown): boolean {
     error instanceof HttpResponseError &&
     error.status >= 400 &&
     error.status < 500 &&
-    // Too slow, or too many requests: these pass.
-    ![408, 429].includes(error.status)
+    // Our key is wrong (401, 403), too slow, or too many requests: none of
+    // these is about this refund, so it can work later.
+    ![401, 403, 408, 429].includes(error.status)
   );
 }

@@ -60,7 +60,7 @@ export class RefundsService {
     });
   }
 
-  /** Puts the message back in the outbox, with 10 new tries. */
+  /** Puts the message back in the outbox, with 30 new tries. */
   async retryFailed(id: string): Promise<void> {
     const count = await this.deadLetters.requeue({
       ids: [id],

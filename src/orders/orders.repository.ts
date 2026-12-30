@@ -74,12 +74,20 @@ export class OrdersRepository {
     return rows.length > 0;
   }
 
-  /** Null when the order is missing or outside the scope. */
-  async findOne(id: number, scope: OrderScope): Promise<Order | null> {
+  /**
+   * Null when the order is missing or outside the scope. Pass the open
+   * transaction to see what it changed.
+   */
+  async findOne(
+    id: number,
+    scope: OrderScope,
+    db: NodePgDatabase | Tx = this.db,
+  ): Promise<Order | null> {
     const [order] = await this.find(
       and(eq(orders.id, id), this.inScope(scope)),
       desc(orders.id),
       1,
+      db,
     );
     return order ? withoutPeople(order) : null;
   }
@@ -159,8 +167,9 @@ export class OrdersRepository {
     condition: SQL | undefined,
     order: SQL,
     limit: number,
+    db: NodePgDatabase | Tx = this.db,
   ): Promise<AdminOrder[]> {
-    const rows = await this.db
+    const rows = await db
       .select({
         id: orders.id,
         customerId: orders.customerId,
@@ -183,7 +192,7 @@ export class OrdersRepository {
       .limit(limit);
     if (rows.length === 0) return [];
 
-    const items = await this.db
+    const items = await db
       .select()
       .from(orderItems)
       .where(

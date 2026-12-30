@@ -6,7 +6,11 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { IncomingWebhook, VerifyWebhook } from '@nestjs/webhooks';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { z } from 'zod';
-import { paymentEventSchema, receivedSchema } from './payments.schemas.js';
+import {
+  paymentEventSchema,
+  receivedSchema,
+  unreadablePaymentSchema,
+} from './payments.schemas.js';
 import { PaymentsService } from './payments.service.js';
 
 /**
@@ -39,7 +43,7 @@ export class PaymentWebhooksController {
   ): Promise<z.infer<typeof receivedSchema>> {
     const { data: event } = paymentEventSchema.safeParse(webhook.payload);
     if (!event) {
-      this.logger.warn(`Ignored webhook ${webhook.id}: not a payment event`);
+      this.logIgnored(webhook);
       return { received: true };
     }
     // The message's id and what it changes are saved together, or not at all.
@@ -50,5 +54,17 @@ export class PaymentWebhooksController {
     const note = duplicate ? ', seen before' : '';
     this.logger.log(`${event.type} for order ${event.data.reference}${note}`);
     return { received: true };
+  }
+
+  private logIgnored({ id, payload }: IncomingWebhook<unknown>): void {
+    const { data: payment } = unreadablePaymentSchema.safeParse(payload);
+    if (payment) {
+      // Somebody paid and we don't know for what: a person must look at it.
+      this.logger.error(
+        `Can't read webhook ${id} about paid payment ${JSON.stringify(payment.data.id)}`,
+      );
+    } else {
+      this.logger.warn(`Ignored webhook ${id}: not a payment event`);
+    }
   }
 }
