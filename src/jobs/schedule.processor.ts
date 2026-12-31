@@ -7,11 +7,17 @@ import {
 import { Logger } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import { LateOrdersService } from '../orders/late-orders.service.js';
+import { RefundsService } from '../payments/refunds.service.js';
+import { CleanupService } from './cleanup.service.js';
 
 export const SCHEDULE_QUEUE = 'schedule';
 
 /** Which job runs when, as cron patterns in UTC. */
-const SCHEDULE = { 'late-orders': '* * * * *' };
+const SCHEDULE = {
+  'late-orders': '* * * * *',
+  'failed-refunds': '0 * * * *',
+  cleanup: '30 * * * *',
+};
 type JobName = keyof typeof SCHEDULE;
 
 /**
@@ -25,6 +31,8 @@ export class ScheduleProcessor extends WorkerHost {
   constructor(
     @InjectQueue(SCHEDULE_QUEUE) private readonly queue: Queue,
     private readonly lateOrders: LateOrdersService,
+    private readonly refunds: RefundsService,
+    private readonly cleanup: CleanupService,
   ) {
     super();
   }
@@ -34,6 +42,13 @@ export class ScheduleProcessor extends WorkerHost {
       case 'late-orders':
         await this.lateOrders.cancelUnpaid();
         await this.lateOrders.cancelUnanswered();
+        await this.lateOrders.reportUnclaimed();
+        return;
+      case 'failed-refunds':
+        await this.refunds.reportFailed();
+        return;
+      case 'cleanup':
+        await this.cleanup.run();
         return;
       default:
         // From an older or newer version of the app.

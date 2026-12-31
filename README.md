@@ -169,6 +169,10 @@ An order that nobody pays for in 15 minutes is cancelled by itself. So is a paid
 
 The customer gets an email when an order is paid, rejected, or cancelled by itself. Locally, emails go to Mailpit, a fake inbox: open http://localhost:8025. An email is saved with the change (outbox), then waits in Redis (queue), so no request waits for the mail server. If that is down, the email is tried 10 times in about 45 minutes.
 
+Admins get an email when an order is ready for 30 minutes without a driver (once), and when refunds were given up (every hour until none is left).
+
+Another job runs every hour. It deletes expired idempotency keys, and the ids of webhooks and messages older than 30 days.
+
 Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 
 To follow one order, log in as each person and keep the tokens:

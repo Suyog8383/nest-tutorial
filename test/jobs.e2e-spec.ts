@@ -6,6 +6,8 @@ import type { Queue } from 'bullmq';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { SCHEDULE_QUEUE } from '../src/jobs/schedule.processor.js';
+import { CleanupService } from '../src/jobs/cleanup.service.js';
+import { RefundsService } from '../src/payments/refunds.service.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { appWithSettings } from './support/app.js';
 import { openTestDb, resetDb } from './support/db.js';
@@ -34,31 +36,43 @@ describe('Scheduled jobs', () => {
   const workersReady = (queue: Queue, count: number) =>
     vi.waitFor(async () => {
       expect(await queue.getWorkersCount()).toBe(count);
-      expect(await queue.getJobSchedulersCount()).toBe(1);
+      expect(await queue.getJobSchedulersCount()).toBe(3);
     });
 
-  it('looks for late orders every minute', async () => {
+  it('has every job in its schedule', async () => {
     const queue = queueOf(await start());
     await workersReady(queue, 1);
 
-    expect(await queue.getJobSchedulers()).toMatchObject([
-      { key: 'late-orders', pattern: '* * * * *' },
-    ]);
+    const jobs = await queue.getJobSchedulers();
+    expect(
+      Object.fromEntries(jobs.map(({ key, pattern }) => [key, pattern])),
+    ).toEqual({
+      'late-orders': '* * * * *',
+      'failed-refunds': '0 * * * *',
+      cleanup: '30 * * * *',
+    });
   });
 
-  it('ends unpaid and ignored orders in the same run', async () => {
+  it('runs everything that belongs to a job', async () => {
     const app = await start();
-    const unpaid = countRuns(app);
-    const ignored = vi
-      .spyOn(app.get(LateOrdersService), 'cancelUnanswered')
-      .mockResolvedValue(0);
+    const lateOrders = app.get(LateOrdersService);
+    const steps = [
+      countRuns(app),
+      vi.spyOn(lateOrders, 'cancelUnanswered').mockResolvedValue(0),
+      vi.spyOn(lateOrders, 'reportUnclaimed').mockResolvedValue(0),
+      vi.spyOn(app.get(RefundsService), 'reportFailed').mockResolvedValue(),
+      vi.spyOn(app.get(CleanupService), 'run').mockResolvedValue(),
+    ];
     const queue = queueOf(app);
     await workersReady(queue, 1);
 
-    await queue.add('late-orders', {});
+    for (const name of ['late-orders', 'failed-refunds', 'cleanup']) {
+      await queue.add(name, {});
+    }
 
-    await vi.waitFor(() => expect(ignored).toHaveBeenCalledOnce());
-    expect(unpaid).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      for (const step of steps) expect(step).toHaveBeenCalled();
+    });
   });
 
   it('runs the job once for each tick when two instances of the app run', async () => {
@@ -66,6 +80,9 @@ describe('Scheduled jobs', () => {
     const queue = queueOf(apps[0]);
     await workersReady(queue, 2);
 
+    // Another job may run at the start of an hour.
+    const finished = async () =>
+      (await queue.getCompleted()).filter(({ name }) => name === 'late-orders');
     // The same schedule, but every second: a test can't wait for minutes.
     await queue.upsertJobScheduler(
       'late-orders',
@@ -73,31 +90,31 @@ describe('Scheduled jobs', () => {
       { name: 'late-orders', opts: { removeOnComplete: 100 } },
     );
     await vi.waitFor(
-      async () => expect(await queue.getCompletedCount()).toBeGreaterThan(2),
+      async () => expect((await finished()).length).toBeGreaterThan(2),
       { timeout: 4500 },
     );
     await queue.removeJobScheduler('late-orders');
 
-    const ticks = await queue.getCompletedCount();
+    const jobs = await finished();
+    const ticks = jobs.length;
     const total = runs.reduce((sum, run) => sum + run.mock.calls.length, 0);
     expect(total).toBe(ticks);
     // One tick is one job: never two for the same second.
-    const jobs = await queue.getCompleted();
     const seconds = jobs.map((job) =>
       Math.floor((job.timestamp + (job.opts.delay ?? 0)) / 1000),
     );
     expect(new Set(seconds).size).toBe(ticks);
   });
 
-  it('keeps one schedule after the app starts twice', async () => {
+  it('keeps one schedule of each job after the app starts twice', async () => {
     await workersReady(queueOf(await start()), 1);
     await apps.pop()?.close();
 
     const queue = queueOf(await start());
     await workersReady(queue, 1);
 
-    expect(await queue.getJobSchedulersCount()).toBe(1);
-    expect(await queue.getDelayedCount()).toBe(1);
+    expect(await queue.getJobSchedulersCount()).toBe(3);
+    expect(await queue.getDelayedCount()).toBe(3);
   });
 
   it('starts no worker with JOBS=off', async () => {

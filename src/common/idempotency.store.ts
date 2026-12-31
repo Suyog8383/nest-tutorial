@@ -7,7 +7,7 @@ import type {
   IdempotencyStore,
   IdempotencyStoredPayload,
 } from '@nestjs/idempotency';
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { idempotencyKeys } from '../db/schema.js';
 
@@ -94,6 +94,22 @@ export class DrizzleIdempotencyStore implements IdempotencyStore {
       .where(ownedBy(key, owner, Date.now()))
       .returning({ keyHash });
     return rows.length === 1;
+  }
+
+  /** Deletes at most `limit` expired records, and returns how many. */
+  async prune(limit: number): Promise<number> {
+    const isExpired = lte(expiresAt, Date.now());
+    const expired = this.db
+      .select({ keyHash })
+      .from(idempotencyKeys)
+      .where(isExpired)
+      .limit(limit);
+    const rows = await this.db
+      .delete(idempotencyKeys)
+      // Checks again: a new request may have taken the key a moment ago.
+      .where(and(inArray(keyHash, expired), isExpired))
+      .returning({ keyHash });
+    return rows.length;
   }
 
   /** Keeps the lock while a slow request still runs. */

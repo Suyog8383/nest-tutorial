@@ -100,6 +100,17 @@ export class OrdersService {
     return this.change(action, id, { by: 'clock', before });
   }
 
+  /** Tells the admins that no driver takes this order, but only once. */
+  reportUnclaimed(id: number, before: Date): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const isMarked = await this.orders.markDriverAlert(tx, id, before);
+      if (isMarked) {
+        await this.notifications.email(tx, { kind: 'no-driver', orderId: id });
+      }
+      return isMarked;
+    });
+  }
+
   /** The new status, refund, dishes and email: all of it, or nothing. */
   private async change(
     action: OrderAction,

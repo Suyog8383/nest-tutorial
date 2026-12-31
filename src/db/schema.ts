@@ -134,6 +134,8 @@ export const orders = pgTable(
     statusChangedAt: timestamp('status_changed_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** When admins were told that no driver takes it. Null: not yet. */
+    driverAlertAt: timestamp('driver_alert_at', { withTimezone: true }),
   },
   (t) => [
     check('orders_total_positive', sql`${t.totalPaise} > 0`),

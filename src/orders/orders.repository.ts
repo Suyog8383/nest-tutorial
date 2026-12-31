@@ -1,6 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  sql,
+} from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { toPage } from '../common/page.js';
@@ -88,6 +99,40 @@ export class OrdersRepository {
       .orderBy(asc(orders.id))
       .limit(limit);
     return rows.map(({ id }) => id);
+  }
+
+  /** Orders without a driver since `before` that admins don't know about. */
+  async listUnclaimed(
+    before: Date,
+    after: number,
+    limit: number,
+  ): Promise<number[]> {
+    const rows = await this.db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(this.isUnclaimed(before), gt(orders.id, after)))
+      .orderBy(asc(orders.id))
+      .limit(limit);
+    return rows.map(({ id }) => id);
+  }
+
+  /** False when another run was faster, or a driver came. */
+  async markDriverAlert(tx: Tx, id: number, before: Date): Promise<boolean> {
+    const marked = await tx
+      .update(orders)
+      .set({ driverAlertAt: sql`now()` })
+      .where(and(eq(orders.id, id), this.isUnclaimed(before)))
+      .returning({ id: orders.id });
+    return marked.length > 0;
+  }
+
+  private isUnclaimed(before: Date): SQL | undefined {
+    return and(
+      eq(orders.status, 'ready'),
+      isNull(orders.driverId),
+      isNull(orders.driverAlertAt),
+      lte(orders.statusChangedAt, before),
+    );
   }
 
   async exists(tx: Tx, id: number): Promise<boolean> {

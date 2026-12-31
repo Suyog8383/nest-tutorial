@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { FileTemplateEngine, MailModule, SmtpTransport } from '@nestjs/mail';
 import type { Env } from '../config/env.js';
 import { QueuesModule } from '../redis/queues.module.js';
+import { AdminMail } from './admin.mail.js';
 import { EMAILS_QUEUE } from './email-job.js';
 import { EmailsHandler } from './emails.handler.js';
 import { EmailsProcessor } from './emails.processor.js';
@@ -37,6 +38,7 @@ import { OrderMail } from './order.mail.js';
     EmailsHandler,
     EmailsProcessor,
     OrderMail,
+    AdminMail,
   ],
   exports: [NotificationsService],
 })

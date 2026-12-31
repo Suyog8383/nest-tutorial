@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { connect, createServer } from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -6,11 +7,12 @@ import { MailConnectionError, MailSmtpError } from '@nestjs/mail';
 import type { InMemoryMailTransport } from '@nestjs/mail';
 import { OutboxRelay } from '@nestjs/outbox';
 import type { Queue } from 'bullmq';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { orders } from '../src/db/schema.js';
 import { EMAILS_QUEUE } from '../src/notifications/email-job.js';
+import { RefundsService } from '../src/payments/refunds.service.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { OrdersService } from '../src/orders/orders.service.js';
 import { appWithSettings, tokenFor } from './support/app.js';
@@ -276,6 +278,114 @@ describe('Emails', () => {
     const { html } = mailbox.assertSent();
     expect(html).toContain('&lt;b&gt;Free&lt;/b&gt; &amp; fresh');
     expect(html).not.toContain('<b>Free');
+  });
+
+  describe('to the admins', () => {
+    const admins = ['admin1@example.com', 'admin2@example.com'];
+
+    beforeEach(async () => {
+      for (const email of admins) await addUser(db, { email, role: 'admin' });
+    });
+
+    const readyFrom = async (minutesAgo: number, driverId?: number) => {
+      const id = await addOrder(db, {
+        customerId,
+        restaurantId,
+        status: 'ready',
+        driverId,
+      });
+      await db
+        .update(orders)
+        .set({
+          statusChangedAt: sql`now() - make_interval(mins => ${minutesAgo})`,
+        })
+        .where(eq(orders.id, id));
+      return id;
+    };
+    const report = () => app.get(LateOrdersService).reportUnclaimed();
+    const giveUpRefund = () =>
+      db.execute(sql`
+        insert into nest_outbox.dead_letters
+          (id, seq, topic, payload, headers, created_at, attempts, history, reason, failed_at)
+        values (${randomUUID()}, 1, 'payment.refund', '{"paymentId":1}', '{}', 1, 30, '[]', 'exhausted', 1)`);
+
+    it('emails every admin once about an order without a driver for 30 minutes', async () => {
+      const id = await readyFrom(30);
+
+      expect(await report()).toBe(1);
+      expect(await report()).toBe(0);
+      await deliver();
+
+      expect(mailbox.mails).toHaveLength(1);
+      const mail = mailbox.assertSent();
+      expect(mail.to.map(({ address }) => address)).toEqual(admins);
+      expect(mail.subject).toBe(`Order #${id} has no driver`);
+      expect(mail.text).toContain('Spice Route');
+    });
+
+    it('asks once when two runs overlap', async () => {
+      for (let i = 0; i < 5; i++) await readyFrom(30);
+
+      const [a, b] = await Promise.all([report(), report()]);
+
+      expect(a + b).toBe(5);
+      expect(await waitingMessages()).toBe(5);
+    });
+
+    it('leaves the order ready, so a driver can still claim it', async () => {
+      const id = await readyFrom(30);
+      const driver = await addUser(db, {
+        email: 'driver@example.com',
+        role: 'driver',
+      });
+
+      await report();
+
+      await act(`/deliveries/${id}/claim`, driver);
+    });
+
+    it('says nothing after 29 minutes, or when a driver has it', async () => {
+      const driverId = await addUser(db, {
+        email: 'driver@example.com',
+        role: 'driver',
+      });
+      await readyFrom(29);
+      await readyFrom(60, driverId);
+
+      expect(await report()).toBe(0);
+    });
+
+    it('sends nothing when a driver came before the email was sent', async () => {
+      const id = await readyFrom(30);
+      await report();
+      const driverId = await addUser(db, {
+        email: 'driver@example.com',
+        role: 'driver',
+      });
+      await db.update(orders).set({ driverId }).where(eq(orders.id, id));
+
+      await deliver();
+
+      mailbox.assertNotSent();
+      expect(await queue.getFailedCount()).toBe(0);
+    });
+
+    it('tells how many refunds were given up, and nothing when there are none', async () => {
+      const refunds = app.get(RefundsService);
+      await refunds.reportFailed();
+      expect(await waitingMessages()).toBe(0);
+
+      await giveUpRefund();
+      await giveUpRefund();
+      await refunds.reportFailed();
+      await deliver();
+
+      expect(mailbox.mails).toHaveLength(1);
+      const mail = mailbox.assertSent();
+      expect(mail.to.map(({ address }) => address)).toEqual(admins);
+      expect(mail.subject).toBe('Refunds need your help: 2');
+      expect(mail.text).toContain('GET /admin/failed-refunds');
+    });
   });
 
   it('keeps only ids in the job', async () => {

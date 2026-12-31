@@ -6,9 +6,10 @@ import { OrdersService } from './orders.service.js';
 const MINUTE_MS = 60_000;
 const UNPAID_MINUTES = 15;
 const UNANSWERED_MINUTES = 10;
+const UNCLAIMED_MINUTES = 30;
 const BATCH = 100;
 
-/** Ends orders that waited too long. Safe to run twice at the same moment. */
+/** Looks after orders that waited too long. Safe to run twice at the same moment. */
 @Injectable()
 export class LateOrdersService {
   private readonly logger = new Logger(LateOrdersService.name);
@@ -31,41 +32,61 @@ export class LateOrdersService {
     return this.endAll('giveUp', UNANSWERED_MINUTES, now);
   }
 
-  private async endAll(
+  /**
+   * Tells the admins about orders that are ready for 30 minutes without a
+   * driver. The orders stay ready. Returns how many.
+   */
+  reportUnclaimed(now = new Date()): Promise<number> {
+    const before = minutesBefore(now, UNCLAIMED_MINUTES);
+    return this.forEach(
+      'no driver',
+      (after) => this.repository.listUnclaimed(before, after, BATCH),
+      (id) => this.orders.reportUnclaimed(id, before),
+    );
+  }
+
+  private endAll(
     action: OrderAction,
     minutes: number,
     now: Date,
   ): Promise<number> {
-    const before = new Date(now.getTime() - minutes * MINUTE_MS);
+    const before = minutesBefore(now, minutes);
+    return this.forEach(
+      action,
+      (after) => this.repository.listLate(action, before, after, BATCH),
+      (id) => this.orders.performIfLate(action, id, before),
+    );
+  }
+
+  /** One batch after the other. Returns how many orders were handled. */
+  private async forEach(
+    name: string,
+    list: (after: number) => Promise<number[]>,
+    handle: (id: number) => Promise<boolean>,
+  ): Promise<number> {
     let count = 0;
     let after = 0;
     let ids: number[];
     do {
-      ids = await this.repository.listLate(action, before, after, BATCH);
+      ids = await list(after);
       for (const id of ids) {
-        if (await this.end(action, id, before)) count++;
+        try {
+          if (await handle(id)) count++;
+        } catch (error) {
+          // The next run tries it again.
+          this.logger.error(
+            `${name} failed for order ${id}`,
+            error instanceof Error ? error.stack : error,
+          );
+        }
         // Also after an error, or one broken order would come back forever.
         after = id;
       }
     } while (ids.length === BATCH);
-    if (count > 0) this.logger.log(`${action}: ended ${count} orders`);
+    if (count > 0) this.logger.log(`${name}: ${count} orders`);
     return count;
   }
-
-  private async end(
-    action: OrderAction,
-    id: number,
-    before: Date,
-  ): Promise<boolean> {
-    try {
-      return await this.orders.performIfLate(action, id, before);
-    } catch (error) {
-      // The next run tries it again.
-      this.logger.error(
-        `${action} failed for order ${id}`,
-        error instanceof Error ? error.stack : error,
-      );
-      return false;
-    }
-  }
 }
+
+const minutesBefore = (now: Date, minutes: number) =>
+  new Date(now.getTime() - minutes * MINUTE_MS);
