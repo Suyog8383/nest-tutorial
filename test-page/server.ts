@@ -46,7 +46,7 @@ const files: Record<string, { type: string; text: () => string }> = {
 };
 
 createServer(({ url = '/' }, response) => {
-  const file = files[new URL(url, 'http://localhost').pathname];
+  const file = files[url.split('?')[0]];
   if (!file) {
     response.writeHead(404).end();
     return;

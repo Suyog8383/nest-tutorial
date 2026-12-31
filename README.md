@@ -142,7 +142,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 413, 415 | The photo is over 5 MB, or not a JPEG, PNG or WebP image |
 | 422 | This `Idempotency-Key` was already used for another request |
 | 502, 504 | The payment provider failed or didn't answer; try again |
-| 503 | Photos can't be stored right now; try again later |
+| 503 | Photos can't be stored right now, or too many are waiting; try again later |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
 Rate limits, per IP address:
@@ -276,7 +276,7 @@ The app starts and answers without Redis:
 | Emails | Wait in PostgreSQL, and are sent when Redis is back. After more than about 2.5 hours, it can take another hour |
 | Pushes | Sent when Redis is back, if they are at most 10 minutes late |
 | Late orders, admin alerts, cleanup | Wait until Redis is back |
-| Live updates | With one instance: work as always. With several: some don't arrive, and aren't sent later |
+| Live updates | With one instance: work, but can come some seconds later. With several: some don't arrive, and aren't sent later |
 
 Redis never holds the only copy of an order or a payment. If all its data is lost, the emails and pushes in the queue at that moment are lost too. The app checks every minute that its scheduled jobs are still there, and saves them again.
 
@@ -286,12 +286,12 @@ The app starts and takes orders without them:
 
 | Part | Without S3 | Without Firebase |
 |---|---|---|
-| Orders, payments, live updates, emails | Work as always | Work as always |
+| Orders, payments, live updates, emails | Work. A refund, live update or email can come some seconds later | Work as always |
 | Menus | Work; the pictures in them may not load | Work as always |
 | A new photo | Answers 503, and the dish keeps its old photo | Works as always |
 | Pushes | Work as always | Tried 5 times in about 2.5 minutes, then dropped |
 
-An old photo that can't be deleted waits in the outbox, and is deleted when S3 is back.
+An old photo that can't be deleted is tried again for about 2.5 to 5 hours. After that its file stays in S3: nobody sees it, but it takes space.
 
 ### Payments and refunds
 
@@ -383,7 +383,7 @@ curl -X PUT localhost:3000/restaurants/1/dishes/1/photo \
   -H "Authorization: Bearer $TOKEN" -F photo=@naan.jpg
 ```
 
-The answer is the dish with its `photoUrl`. The type comes from the first bytes of the file, not from its name. The app then makes a new image out of it: WebP, at most 1200 pixels wide or high, and without hidden data such as the place where it was taken. A broken image, or one with more than 50 million pixels, answers 400. The new image goes to S3, and browsers fetch it straight from there, not from the app.
+The answer is the dish with its `photoUrl`. The type comes from the first bytes of the file, not from its name. The app then makes a new image out of it: WebP, at most 1200 pixels wide or high, and without hidden data such as the place where it was taken. A broken image, or one with more than 50 million pixels, answers 400. Each instance works on one photo at a time; when 10 are waiting, the next one answers 503. The new image goes to S3, and browsers fetch it straight from there, not from the app.
 
 A new photo always gets a new address, so browsers may keep each one for a year. The old file is deleted 5 minutes later. The same happens to a file that no dish uses because something failed during the upload.
 

@@ -140,9 +140,10 @@ export class OwnerRestaurantsController {
   @ApiOkResponse({ standardSchema: dishSchema })
   @Put('restaurants/:id/dishes/:dishId/photo')
   @UseInterceptors(
-    // Kept in memory, so nothing stays on our disk.
+    // Kept in memory, so nothing stays on our disk. Without the last two
+    // limits, one request with thousands of text fields fills that memory.
     FileInterceptor('photo', {
-      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+      limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0, parts: 1 },
     }),
   )
   setPhoto(

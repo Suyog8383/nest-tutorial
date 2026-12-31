@@ -1,4 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import sharp from 'sharp';
 import { PhotoProcessor } from './photo.processor.js';
 
@@ -94,6 +97,43 @@ describe('PhotoProcessor', () => {
     expect(bomb.length).toBeLessThan(5 * 1024 * 1024);
 
     await expect(processor.clean(bomb)).rejects.toThrow(BadRequestException);
+  });
+
+  it('works on one photo at a time, and lets only 10 wait', async () => {
+    const photo = await picture(2000, 1500).jpeg().toBuffer();
+    let most = 0;
+    const timer = setInterval(() => {
+      const { queue, process } = sharp.counters();
+      most = Math.max(most, queue + process);
+    }, 1);
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 12 }, () => processor.clean(photo)),
+    );
+    clearInterval(timer);
+
+    expect(most).toBe(1);
+    expect(results.map(({ status }) => status)).toEqual([
+      ...Array<string>(10).fill('fulfilled'),
+      'rejected',
+      'rejected',
+    ]);
+    expect(results[11]).toMatchObject({
+      reason: expect.any(ServiceUnavailableException) as unknown,
+    });
+  });
+
+  it('goes on with the next photo after a broken one', async () => {
+    const photo = await picture(100, 100).jpeg().toBuffer();
+    const broken = Array.from({ length: 9 }, () =>
+      processor.clean(Buffer.alloc(0)).catch(() => 'refused'),
+    );
+    const next = processor.clean(photo);
+
+    expect(new Set(await Promise.all(broken))).toEqual(new Set(['refused']));
+    expect(await sizeOf(await next)).toMatchObject({ width: 100 });
+    // Their places are free again.
+    await Promise.all(Array.from({ length: 10 }, () => processor.clean(photo)));
   });
 
   it('leaves the event loop free while it works on a large photo', async () => {

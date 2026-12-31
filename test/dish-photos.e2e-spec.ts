@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { dishes } from '../src/db/schema.js';
+import { PhotoProcessor } from '../src/photos/photo.processor.js';
 import type { Dish, Menu } from '../src/restaurants/restaurants.responses.js';
 import { RestaurantsRepository } from '../src/restaurants/restaurants.repository.js';
 import { createTestApp, tokenFor } from './support/app.js';
@@ -180,6 +181,23 @@ describe('Dish photos', () => {
     expect(disk.keys()).toEqual([]);
 
     await upload(large(5 * MB)).expect(200);
+  });
+
+  it('answers 400 to anything but one photo, so nobody fills our memory', async () => {
+    const processor = vi.spyOn(app.get(PhotoProcessor), 'clean');
+
+    await upload(JPEG).field('text', 'x').expect(400);
+    await request(app.getHttpServer())
+      .put(path)
+      .set('Authorization', `Bearer ${owner}`)
+      .field('text', 'x'.repeat(MB))
+      .field('more', 'x'.repeat(MB))
+      .attach('photo', JPEG, 'photo.jpg')
+      .expect(400);
+    await upload(JPEG).attach('photo', JPEG, 'second.jpg').expect(400);
+
+    expect(processor).not.toHaveBeenCalled();
+    expect(disk.keys()).toEqual([]);
   });
 
   it('deletes the new file again when saving its key fails', async () => {
