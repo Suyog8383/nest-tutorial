@@ -88,5 +88,6 @@ export class LateOrdersService {
   }
 }
 
+// tz-safe: only elapsed time, from UTC milliseconds to timestamptz columns
 const minutesBefore = (now: Date, minutes: number) =>
   new Date(now.getTime() - minutes * MINUTE_MS);

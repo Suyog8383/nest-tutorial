@@ -13,6 +13,7 @@ import { CleanupService } from './cleanup.service.js';
 export const SCHEDULE_QUEUE = 'schedule';
 
 /** Which job runs when, as cron patterns in UTC. */
+// tz-safe: the scheduler is given tz UTC, and no job depends on a local hour
 const SCHEDULE = {
   'late-orders': '* * * * *',
   'failed-refunds': '0 * * * *',
