@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
+import { setupLive } from '../../src/live/redis-io.adapter.js';
 
 /**
  * The real app, connected to the test database. Close it after the tests.
@@ -36,6 +37,7 @@ export async function createTestApp({
   const app = moduleRef.createNestApplication<INestApplication<App>>({
     rawBody: true,
   });
+  setupLive(app);
   beforeInit?.(app);
   await app.init();
   return app;

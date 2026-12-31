@@ -38,7 +38,7 @@ Also in `.env`:
 
 | Setting | Meaning |
 |---|---|
-| `REDIS_URL` | Redis, for the cache and the jobs |
+| `REDIS_URL` | Redis, for the cache, the jobs and live updates |
 | `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it does neither |
 | `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
 
@@ -217,7 +217,7 @@ socket.on('order.changed', ({ orderId, status, changedAt }) => { /* ... */ });
 
 - The customer, the restaurant's owner and the driver of an order get its updates, and nobody else.
 - An update is a hint, not a promise: one can get lost while the connection is down, or arrive twice or late. So ask for the order after each `connect`, and ignore an update whose `changedAt` is older than what you show.
-
+- Several instances of the app pass updates to each other through Redis, so it doesn't matter which one a client is connected to.
 - Without a valid token, the client gets `connect_error` with the message `Unauthorized`.
 - The connection ends when the access token expires, after 15 minutes. The client then gets `disconnect` with the reason `io server disconnect`: get a new token with `POST /auth/token/refresh`, and call `socket.connect()`.
 - Clients only listen. A message over 1 KB ends the connection.
@@ -232,6 +232,7 @@ The app starts and answers without Redis:
 | Orders, payments, refunds | Work as always |
 | Emails | Wait in PostgreSQL, and are sent when Redis is back. After more than about 2.5 hours, it can take another hour |
 | Late orders, admin alerts, cleanup | Wait until Redis is back |
+| Live updates | With one instance: work as always. With several: some don't arrive, and aren't sent later |
 
 Redis never holds the only copy of an order or a payment. If all its data is lost, the emails in the queue at that moment are lost too. The app checks every minute that its scheduled jobs are still there, and saves them again.
 

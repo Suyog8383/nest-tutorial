@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { setupApiDocs } from './config/api-docs.js';
 import type { Env } from './config/env.js';
+import { setupLive } from './live/redis-io.adapter.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -11,6 +12,7 @@ async function bootstrap() {
     rawBody: true,
   });
   const config = app.get<ConfigService<Env, true>>(ConfigService);
+  setupLive(app);
   if (config.get('API_DOCS', { infer: true })) setupApiDocs(app);
   // On Ctrl+C or a deploy, finish the running work and close connections.
   app.enableShutdownHooks();
