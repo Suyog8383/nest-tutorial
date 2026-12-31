@@ -50,6 +50,7 @@ describe('Late orders', () => {
   });
 
   /** An order for 2 limited dishes that got its status some minutes ago. */
+  // And a second: the clocks of the app and the database differ a little.
   const orderFrom = async (
     minutesAgo: number,
     status: 'pending_payment' | 'paid' | 'accepted' = 'pending_payment',
@@ -63,7 +64,7 @@ describe('Late orders', () => {
     await db
       .update(orders)
       .set({
-        statusChangedAt: sql`now() - make_interval(mins => ${minutesAgo})`,
+        statusChangedAt: sql`now() - make_interval(mins => ${minutesAgo}, secs => 1)`,
       })
       .where(eq(orders.id, id));
     return id;

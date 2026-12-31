@@ -334,6 +334,7 @@ describe('Emails', () => {
       for (const email of admins) await addUser(db, { email, role: 'admin' });
     });
 
+    // And a second: the clocks of the app and the database differ a little.
     const readyFrom = async (minutesAgo: number, driverId?: number) => {
       const id = await addOrder(db, {
         customerId,
@@ -344,7 +345,7 @@ describe('Emails', () => {
       await db
         .update(orders)
         .set({
-          statusChangedAt: sql`now() - make_interval(mins => ${minutesAgo})`,
+          statusChangedAt: sql`now() - make_interval(mins => ${minutesAgo}, secs => 1)`,
         })
         .where(eq(orders.id, id));
       return id;
