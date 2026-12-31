@@ -2,7 +2,7 @@
 
 The backend of a food delivery app, built with NestJS, PostgreSQL and Redis to learn backend development one phase at a time.
 
-**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Menus come from a cache, late orders end by themselves, and customers and admins get emails (phase 5). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Menus come from a cache, late orders end by themselves, and customers and admins get emails (phase 5). People see an order change at once, get a push when the app is closed, and dishes have photos (phase 6). Deployment comes in a later phase, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -279,6 +279,19 @@ The app starts and answers without Redis:
 | Live updates | With one instance: work as always. With several: some don't arrive, and aren't sent later |
 
 Redis never holds the only copy of an order or a payment. If all its data is lost, the emails and pushes in the queue at that moment are lost too. The app checks every minute that its scheduled jobs are still there, and saves them again.
+
+### When S3 or Firebase is down
+
+The app starts and takes orders without them:
+
+| Part | Without S3 | Without Firebase |
+|---|---|---|
+| Orders, payments, live updates, emails | Work as always | Work as always |
+| Menus | Work; the pictures in them may not load | Work as always |
+| A new photo | Answers 503, and the dish keeps its old photo | Works as always |
+| Pushes | Work as always | Tried 5 times in about 2.5 minutes, then dropped |
+
+An old photo that can't be deleted waits in the outbox, and is deleted when S3 is back.
 
 ### Payments and refunds
 
