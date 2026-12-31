@@ -19,8 +19,11 @@ export const envSchema = z.object({
   PAYMENTS_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/]{32,}=*$/),
   /** Sends outbox messages. Tests turn it off and send them by hand. */
   OUTBOX_RELAY: z.enum(['on', 'off']).default('on'),
-  /** Runs scheduled jobs in this process. Tests turn it off. */
+  /** Runs scheduled jobs and sends emails in this process. */
   JOBS: z.enum(['on', 'off']).default('on'),
+  /** The mail server, and the sender of our emails. */
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }),
+  MAIL_FROM: z.string().min(3),
   /** Shows the API docs on /docs, to anyone who can reach the app. */
   API_DOCS: z
     .enum(['true', 'false'])

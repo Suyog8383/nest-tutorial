@@ -35,6 +35,14 @@ services:
       timeout: 3s
       retries: 30
 
+  # A fake inbox. Emails stop here and never reach a real person.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - '127.0.0.1:1025:1025'
+      # Read the emails on http://localhost:8025
+      - '127.0.0.1:8025:8025'
+
 volumes:
   pgdata:
   redisdata:

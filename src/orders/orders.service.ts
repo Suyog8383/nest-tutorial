@@ -7,6 +7,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page } from '../common/page.js';
 import type { Tx } from '../db/transaction.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RefundsService } from '../payments/refunds.service.js';
 import { MenuCache } from '../restaurants/menu-cache.js';
 import { RestaurantsService } from '../restaurants/restaurants.service.js';
@@ -33,6 +34,7 @@ export class OrdersService {
     private readonly restaurants: RestaurantsService,
     private readonly refunds: RefundsService,
     private readonly menus: MenuCache,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -98,13 +100,13 @@ export class OrdersService {
     return this.change(action, id, { by: 'clock', before });
   }
 
-  /** The new status, the refund and the dishes: all of it, or nothing. */
+  /** The new status, refund, dishes and email: all of it, or nothing. */
   private async change(
     action: OrderAction,
     id: number,
     scope: OrderScope,
   ): Promise<boolean> {
-    const { by, from, to, givesBack } = ORDER_ACTIONS[action];
+    const { by, from, to, givesBack, email } = ORDER_ACTIONS[action];
     if (scope.by !== by) {
       throw new Error(`${action} is for ${by}, not ${scope.by}`);
     }
@@ -115,6 +117,9 @@ export class OrdersService {
       if (order && givesBack) {
         await this.refunds.refundOrder(tx, id);
         isMenuChanged = await this.stock.giveBack(tx, id);
+      }
+      if (order && email) {
+        await this.notifications.email(tx, { kind: email, orderId: id });
       }
       return order;
     });
@@ -128,9 +133,13 @@ export class OrdersService {
    * payment any more, or the amount isn't its total.
    */
   async markPaid(tx: Tx, id: number, amountPaise: number): Promise<boolean> {
-    const { from, to } = ORDER_ACTIONS.markPaid;
+    const { from, to, email } = ORDER_ACTIONS.markPaid;
     const scope: OrderScope = { by: 'provider', amountPaise };
-    return (await this.orders.changeStatus(tx, id, scope, from, to)) !== null;
+    const changed = await this.orders.changeStatus(tx, id, scope, from, to);
+    if (changed && email) {
+      await this.notifications.email(tx, { kind: email, orderId: id });
+    }
+    return changed !== null;
   }
 
   exists(tx: Tx, id: number): Promise<boolean> {

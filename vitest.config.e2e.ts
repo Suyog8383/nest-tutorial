@@ -24,6 +24,9 @@ export default defineConfig({
       PAYMENTS_WEBHOOK_SECRET: TEST_PROVIDER.webhookSecret,
       OUTBOX_RELAY: 'off',
       JOBS: 'off',
+      // Not used: test apps keep their emails in memory.
+      SMTP_URL: 'smtp://127.0.0.1:1',
+      MAIL_FROM: 'Food Delivery <orders@example.com>',
     },
   },
 });

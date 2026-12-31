@@ -1,3 +1,4 @@
+import type { OrderEmail } from '../notifications/email-job.js';
 import type { OrderStatus } from './orders.schemas.js';
 
 export type OrderAction =
@@ -27,6 +28,8 @@ type Rule = {
   to: OrderStatus;
   /** Returns the dishes to the menu and the money to the customer. */
   givesBack: boolean;
+  /** What the customer gets in their inbox. */
+  email?: OrderEmail;
 };
 
 /** Every allowed status change. A change that isn't here can't happen. */
@@ -36,6 +39,7 @@ export const ORDER_ACTIONS: Record<OrderAction, Rule> = {
     from: ['pending_payment'],
     to: 'paid',
     givesBack: false,
+    email: 'order-paid',
   },
   cancel: {
     by: 'customer',
@@ -49,11 +53,24 @@ export const ORDER_ACTIONS: Record<OrderAction, Rule> = {
     from: ['pending_payment'],
     to: 'cancelled',
     givesBack: true,
+    email: 'order-expired',
   },
   /** The restaurant didn't answer in time. */
-  giveUp: { by: 'clock', from: ['paid'], to: 'cancelled', givesBack: true },
+  giveUp: {
+    by: 'clock',
+    from: ['paid'],
+    to: 'cancelled',
+    givesBack: true,
+    email: 'order-unanswered',
+  },
   accept: { by: 'owner', from: ['paid'], to: 'accepted', givesBack: false },
-  reject: { by: 'owner', from: ['paid'], to: 'rejected', givesBack: true },
+  reject: {
+    by: 'owner',
+    from: ['paid'],
+    to: 'rejected',
+    givesBack: true,
+    email: 'order-rejected',
+  },
   markReady: {
     by: 'owner',
     from: ['accepted'],

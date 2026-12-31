@@ -13,7 +13,7 @@ cp -n .env.example .env   # your settings; -n keeps an existing .env
 openssl rand -base64 32   # paste the result into .env as JWT_SECRET
 echo "whsec_$(openssl rand -base64 32)"   # and this one as PAYMENTS_WEBHOOK_SECRET
 npm install
-npm run db:up             # start PostgreSQL (port 5433) and Redis (port 6380) in Docker
+npm run db:up             # start PostgreSQL (port 5433), Redis (6380) and Mailpit (8025) in Docker
 npm run db:migrate        # create the tables
 npm run db:seed           # delete all data, then add example data
 npm run start:dev         # http://localhost:3000
@@ -24,7 +24,7 @@ Restart `npm run provider` each time you seed: order ids start again from 1, and
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
-`npm run db:down` stops PostgreSQL and Redis, and keeps their data.
+`npm run db:down` stops them. PostgreSQL and Redis keep their data.
 
 The payment settings in `.env`:
 
@@ -39,7 +39,8 @@ Also in `.env`:
 | Setting | Meaning |
 |---|---|
 | `REDIS_URL` | Redis, for the cache and the jobs |
-| `JOBS` | `on` (default) runs the scheduled jobs in this process; with `off` it only answers requests |
+| `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it only answers requests |
+| `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
 
 ### Example accounts
 
@@ -165,6 +166,8 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
 ```
 
 An order that nobody pays for in 15 minutes is cancelled by itself. So is a paid order that the restaurant doesn't answer in 10 minutes, and the customer gets the money back. A job looks for those every minute.
+
+The customer gets an email when an order is paid, rejected, or cancelled by itself. Locally, emails go to Mailpit, a fake inbox: open http://localhost:8025. An email is saved with the change (outbox), then waits in Redis (queue), so no request waits for the mail server. If that is down, the email is tried 10 times in about 45 minutes.
 
 Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 
