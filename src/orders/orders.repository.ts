@@ -21,6 +21,7 @@ import type { Tx } from '../db/transaction.js';
 import type { TakenLine } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
 import type { OrderAction, OrderScope } from './order-actions.js';
+import type { OrderPeople } from './order-events.js';
 import { orderSchema } from './orders.schemas.js';
 import type {
   AdminOrder,
@@ -64,7 +65,7 @@ export class OrdersRepository {
     scope: OrderScope,
     from: OrderStatus[],
     to: OrderStatus,
-  ): Promise<{ restaurantId: number } | null> {
+  ): Promise<{ restaurantId: number; changedAt: Date } | null> {
     const [changed] = await tx
       .update(orders)
       .set({ status: to, statusChangedAt: sql`now()` })
@@ -75,7 +76,10 @@ export class OrdersRepository {
           inArray(orders.status, from),
         ),
       )
-      .returning({ restaurantId: orders.restaurantId });
+      .returning({
+        restaurantId: orders.restaurantId,
+        changedAt: orders.statusChangedAt,
+      });
     return changed ?? null;
   }
 
@@ -133,6 +137,19 @@ export class OrdersRepository {
       isNull(orders.driverAlertAt),
       lte(orders.statusChangedAt, before),
     );
+  }
+
+  async findPeople(id: number): Promise<OrderPeople | null> {
+    const [people] = await this.db
+      .select({
+        customerId: orders.customerId,
+        ownerId: restaurants.ownerId,
+        driverId: orders.driverId,
+      })
+      .from(orders)
+      .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
+      .where(eq(orders.id, id));
+    return people ?? null;
   }
 
   async exists(tx: Tx, id: number): Promise<boolean> {

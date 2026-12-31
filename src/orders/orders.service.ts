@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { Outbox } from '@nestjs/outbox';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page } from '../common/page.js';
 import type { Tx } from '../db/transaction.js';
@@ -14,6 +15,8 @@ import { RestaurantsService } from '../restaurants/restaurants.service.js';
 import { StockService } from '../restaurants/stock.service.js';
 import { ORDER_ACTIONS } from './order-actions.js';
 import type { OrderAction, OrderScope } from './order-actions.js';
+import { ORDER_CHANGED } from './order-events.js';
+import type { OrderChangedMessage, OrderPeople } from './order-events.js';
 import { OrdersRepository } from './orders.repository.js';
 import { restaurantOrderSchema } from './orders.schemas.js';
 import type {
@@ -35,6 +38,7 @@ export class OrdersService {
     private readonly refunds: RefundsService,
     private readonly menus: MenuCache,
     private readonly notifications: NotificationsService,
+    private readonly outbox: Outbox<Tx>,
   ) {}
 
   /**
@@ -111,13 +115,13 @@ export class OrdersService {
     });
   }
 
-  /** The new status, refund, dishes and email: all of it, or nothing. */
+  /** The new status, refund, dishes and messages: all of it, or nothing. */
   private async change(
     action: OrderAction,
     id: number,
     scope: OrderScope,
   ): Promise<boolean> {
-    const { by, from, to, givesBack, email } = ORDER_ACTIONS[action];
+    const { by, from, to, givesBack } = ORDER_ACTIONS[action];
     if (scope.by !== by) {
       throw new Error(`${action} is for ${by}, not ${scope.by}`);
     }
@@ -129,9 +133,7 @@ export class OrdersService {
         await this.refunds.refundOrder(tx, id);
         isMenuChanged = await this.stock.giveBack(tx, id);
       }
-      if (order && email) {
-        await this.notifications.email(tx, { kind: email, orderId: id });
-      }
+      if (order) await this.tell(tx, action, id, order.changedAt);
       return order;
     });
     if (changed && isMenuChanged) await this.menus.forget(changed.restaurantId);
@@ -144,13 +146,30 @@ export class OrdersService {
    * payment any more, or the amount isn't its total.
    */
   async markPaid(tx: Tx, id: number, amountPaise: number): Promise<boolean> {
-    const { from, to, email } = ORDER_ACTIONS.markPaid;
+    const { from, to } = ORDER_ACTIONS.markPaid;
     const scope: OrderScope = { by: 'provider', amountPaise };
     const changed = await this.orders.changeStatus(tx, id, scope, from, to);
-    if (changed && email) {
-      await this.notifications.email(tx, { kind: email, orderId: id });
-    }
+    if (changed) await this.tell(tx, 'markPaid', id, changed.changedAt);
     return changed !== null;
+  }
+
+  /** Saves the messages about a change. They are sent after the commit. */
+  private async tell(
+    tx: Tx,
+    action: OrderAction,
+    orderId: number,
+    changedAt: Date,
+  ): Promise<void> {
+    const { to: status, email } = ORDER_ACTIONS[action];
+    await this.outbox.add<OrderChangedMessage>(tx, {
+      topic: ORDER_CHANGED,
+      payload: { orderId, status, changedAt: changedAt.toISOString(), action },
+    });
+    if (email) await this.notifications.email(tx, { kind: email, orderId });
+  }
+
+  findPeople(id: number): Promise<OrderPeople | null> {
+    return this.orders.findPeople(id);
   }
 
   exists(tx: Tx, id: number): Promise<boolean> {

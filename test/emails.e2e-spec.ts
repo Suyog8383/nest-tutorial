@@ -74,7 +74,8 @@ describe('Emails', () => {
     db.update(orders).set({ statusChangedAt: sql`now() - interval '1 hour'` });
   const runRelay = (from: INestApplication = app) =>
     from.get(OutboxRelay).runOnce();
-  const waitingMessages = () => db.$count(sql`nest_outbox.messages`);
+  const waitingMessages = () =>
+    db.$count(sql`nest_outbox.messages where topic = 'email.send'`);
   /** Waits until no email is waiting or being sent. */
   const allSent = () =>
     vi.waitFor(async () => {
@@ -171,7 +172,7 @@ describe('Emails', () => {
   it('makes one job when the outbox sends the same message twice', async () => {
     await markPaid(await addOrderWith('pending_payment'));
     const { rows } = await db.execute<{ id: string }>(
-      sql`select * from nest_outbox.messages`,
+      sql`select * from nest_outbox.messages where topic = 'email.send'`,
     );
     await deliver();
 

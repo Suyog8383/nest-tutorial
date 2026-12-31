@@ -73,10 +73,6 @@ describe('Refunds', () => {
     const { paymentId, checkoutUrl } = await openPage(id);
     await pressPay(checkoutUrl);
     await vi.waitFor(async () => expect(await orderStatus(id)).toBe('paid'));
-    // These tests are about refunds, which share the outbox with emails.
-    await db.execute(
-      sql`delete from nest_outbox.messages where topic = 'email.send'`,
-    );
     return { id, paymentId };
   };
   const waiting = async () => {
@@ -86,8 +82,13 @@ describe('Refunds', () => {
     return rows;
   };
   /** Sends what is due, like the relay does every second in the real app. */
-  const runRelay = (from: INestApplication = app) =>
-    from.get(OutboxRelay).runOnce();
+  const runRelay = async (from: INestApplication = app) => {
+    // These tests are about refunds, which share the outbox with others.
+    await db.execute(
+      sql`delete from nest_outbox.messages where topic <> 'payment.refund'`,
+    );
+    return from.get(OutboxRelay).runOnce();
+  };
   /** Skips the wait before the next try. */
   const skipWait = () =>
     db.execute(sql`update nest_outbox.messages set available_at = 0`);
