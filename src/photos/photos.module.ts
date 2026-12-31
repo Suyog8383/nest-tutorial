@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { S3Disk, StorageModule } from '@nestjs/storage';
 import type { Env } from '../config/env.js';
+import { PhotoProcessor } from './photo.processor.js';
 
 /** The name of the disk with the photos, for `@InjectDisk()`. */
 export const PHOTOS_DISK = 'photos';
@@ -32,5 +33,7 @@ export const PHOTOS_DISK = 'photos';
       },
     }),
   ],
+  providers: [PhotoProcessor],
+  exports: [PhotoProcessor],
 })
 export class PhotosModule {}

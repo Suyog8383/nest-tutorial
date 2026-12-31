@@ -334,7 +334,7 @@ curl -X PUT localhost:3000/restaurants/1/dishes/1/photo \
   -H "Authorization: Bearer $TOKEN" -F photo=@naan.jpg
 ```
 
-The answer is the dish with its `photoUrl`. The app checks the photo and stores it in S3; browsers then fetch it straight from there, not from the app. The type comes from the first bytes of the file, not from its name.
+The answer is the dish with its `photoUrl`. The type comes from the first bytes of the file, not from its name. The app then makes a new image out of it: WebP, at most 1200 pixels wide or high, and without hidden data such as the place where it was taken. A broken image, or one with more than 50 million pixels, answers 400. The new image goes to S3, and browsers fetch it straight from there, not from the app.
 
 A new photo always gets a new address, so browsers may keep each one for a year. The old file is deleted 5 minutes later. The same happens to a file that no dish uses because something failed during the upload.
 

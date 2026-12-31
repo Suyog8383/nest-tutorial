@@ -3,6 +3,7 @@ import { OutboxRelay } from '@nestjs/outbox';
 import { getDiskToken, StorageServiceError } from '@nestjs/storage';
 import type { InMemoryDisk } from '@nestjs/storage';
 import { eq, sql } from 'drizzle-orm';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { dishes } from '../src/db/schema.js';
@@ -17,8 +18,11 @@ import {
   resetDb,
 } from './support/db.js';
 
-const JPEG = Buffer.from('ffd8ffe000104a46494600010100000100010000', 'hex');
-const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+const picture = sharp({
+  create: { width: 40, height: 30, channels: 3, background: 'orange' },
+});
+const JPEG = await picture.clone().jpeg().toBuffer();
+const PNG = await picture.clone().png().toBuffer();
 const HTML = Buffer.from('<html><script>alert(1)</script></html>');
 const MB = 1024 * 1024;
 
@@ -84,12 +88,14 @@ describe('Dish photos', () => {
     const url = await uploaded(JPEG);
 
     const [key] = disk.keys();
-    expect(key).toMatch(/^dishes\/[0-9a-f-]{36}\.jpg$/);
+    expect(key).toMatch(/^dishes\/[0-9a-f-]{36}\.webp$/);
     expect(url).toBe(`http://photos.test/bucket/${key}`);
     expect(await menuPhoto()).toBe(url);
-    expect(await disk.getBuffer(key)).toEqual(JPEG);
+    // Not the file that was sent: a clean copy.
+    const stored = await sharp(await disk.getBuffer(key)).metadata();
+    expect(stored).toMatchObject({ format: 'webp', width: 40, height: 30 });
     expect(await disk.stat(key)).toMatchObject({
-      contentType: 'image/jpeg',
+      contentType: 'image/webp',
       cacheControl: 'public, max-age=31536000, immutable',
     });
   });
@@ -100,7 +106,6 @@ describe('Dish photos', () => {
     const second = (body as Dish).photoUrl;
 
     expect(second).not.toBe(first);
-    expect(second).toMatch(/\.png$/); // from its bytes, not its name
     // A menu that somebody just opened still shows the old one.
     await app.get(OutboxRelay).runOnce();
     expect(disk.keys()).toHaveLength(2);
@@ -160,12 +165,14 @@ describe('Dish photos', () => {
     expect(disk.keys()).toEqual([]);
   });
 
-  it('answers 413 over 5 MB, 415 for HTML named .jpg, 400 without a file', async () => {
+  it('answers 413 over 5 MB, 415 for HTML named .jpg, 400 for a broken or missing file', async () => {
     const large = (size: number) => Buffer.concat([JPEG], size);
 
     await upload(large(5 * MB + 1)).expect(413);
     await upload(HTML).expect(415);
     await upload(Buffer.alloc(0)).expect(415);
+    // Starts like a JPEG, but there is no picture in it.
+    await upload(JPEG.subarray(0, 100)).expect(400);
     await request(app.getHttpServer())
       .put(path)
       .set('Authorization', `Bearer ${owner}`)

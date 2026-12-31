@@ -16,6 +16,7 @@ import {
 } from '@nestjs/storage';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Tx } from '../db/transaction.js';
+import { PhotoProcessor } from '../photos/photo.processor.js';
 import { PHOTOS_DISK } from '../photos/photos.module.js';
 import { MenuCache } from './menu-cache.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
@@ -25,11 +26,7 @@ import type { Dish } from './restaurants.responses.js';
 export const PHOTO_DELETE = 'photo.delete';
 export type PhotoDelete = { key: string };
 
-const EXTENSIONS: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
+const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
 
 @Injectable()
 export class DishPhotosService {
@@ -41,6 +38,7 @@ export class DishPhotosService {
     private readonly restaurants: RestaurantsRepository,
     private readonly outbox: Outbox<Tx>,
     private readonly menus: MenuCache,
+    private readonly processor: PhotoProcessor,
   ) {}
 
   /** Stores a photo for a dish. A photo it already had is deleted later. */
@@ -56,21 +54,21 @@ export class DishPhotosService {
       throw new NotFoundException('Dish not found');
     }
     // The name and type that the client sends can be a lie. The bytes can't.
-    const contentType = detectContentType(image) ?? '';
-    const extension = EXTENSIONS[contentType];
-    if (!extension) {
+    if (!ACCEPTED.includes(detectContentType(image) ?? '')) {
       throw new UnsupportedMediaTypeException(
         'The photo must be a JPEG, PNG or WebP image',
       );
     }
 
+    const photo = await this.processor.clean(image);
+
     // Always a new name: browsers keep a photo for a year, so changing the file
     // behind an old address would go unnoticed.
-    const key = `dishes/${randomUUID()}.${extension}`;
+    const key = `dishes/${randomUUID()}.webp`;
     // S3 isn't part of our transaction. If we fail or crash after the upload,
     // this message, saved before it, deletes the file that nobody uses.
     await this.db.transaction((tx) => this.deleteUnused(tx, key));
-    await this.upload(key, image, contentType);
+    await this.upload(key, photo);
     const dish = await this.db.transaction((tx) =>
       this.change(tx, ownerId, restaurantId, dishId, key),
     );
@@ -121,14 +119,10 @@ export class DishPhotosService {
     return changed.dish;
   }
 
-  private async upload(
-    key: string,
-    image: Buffer,
-    contentType: string,
-  ): Promise<void> {
+  private async upload(key: string, photo: Buffer): Promise<void> {
     try {
-      await this.disk.put(key, image, {
-        contentType,
+      await this.disk.put(key, photo, {
+        contentType: 'image/webp',
         cacheControl: 'public, max-age=31536000, immutable',
       });
     } catch (error) {
