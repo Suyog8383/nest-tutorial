@@ -1,3 +1,4 @@
+import { createClient } from '@keyv/redis';
 import { PasswordHasher } from '@nestjs/authentication';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -13,7 +14,7 @@ import {
   restaurants,
   users,
 } from './schema.js';
-import { assertLocalDatabase } from './seed-guard.js';
+import { assertLocal } from './seed-guard.js';
 
 /** For every example account. Safe only because the seed refuses remote databases. */
 const EXAMPLE_PASSWORD = 'local-dev-password';
@@ -43,9 +44,17 @@ const MENU = [
 ];
 
 /** Deletes everything, then adds the same example data every time. */
-async function seed(databaseUrl: string): Promise<void> {
-  assertLocalDatabase(databaseUrl);
+async function seed(databaseUrl: string, redisUrl: string): Promise<void> {
+  assertLocal(databaseUrl);
+  assertLocal(redisUrl);
   const passwordHash = await new PasswordHasher().hash(EXAMPLE_PASSWORD);
+  // Connects first: without Redis, nothing is deleted at all.
+  const redis = createClient({
+    url: redisUrl,
+    socket: { reconnectStrategy: false },
+  });
+  redis.on('error', () => {}); // connect() fails with the same error
+  await redis.connect();
   const db = drizzle(databaseUrl);
   try {
     await db.transaction(async (tx) => {
@@ -119,7 +128,14 @@ async function seed(databaseUrl: string): Promise<void> {
         })),
       );
     });
+
+    // Cached menus and waiting emails name old ids too.
+    for (const pattern of ['menu:*', 'bull:emails:*']) {
+      const keys = await redis.keys(pattern);
+      if (keys.length > 0) await redis.unlink(keys);
+    }
   } finally {
+    await redis.close();
     await db.$client.end();
   }
 }
@@ -128,6 +144,7 @@ if (process.env.ALLOW_DB_RESET !== 'true') {
   console.error('Refusing to delete data: ALLOW_DB_RESET is not "true".');
   process.exitCode = 1;
 } else {
-  await seed(envSchema.parse(process.env).DATABASE_URL);
+  const { DATABASE_URL, REDIS_URL } = envSchema.parse(process.env);
+  await seed(DATABASE_URL, REDIS_URL);
   console.log('Seeded example data.');
 }

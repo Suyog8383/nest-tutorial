@@ -13,11 +13,12 @@ import { WebhooksModule } from '@nestjs/webhooks';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { AuthModule } from './auth/auth.module.js';
-import { DrizzleIdempotencyStore } from './common/idempotency.store.js';
+import { IdempotencyStoreModule } from './common/idempotency-store.module.js';
 import { envSchema } from './config/env.js';
 import type { Env } from './config/env.js';
 import { throttling } from './config/throttling.js';
 import { DeliveriesModule } from './deliveries/deliveries.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
@@ -98,11 +99,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       scope: ({ user }: { user?: User }) => user && String(user.id),
       ttl: '24h',
     }),
+    IdempotencyStoreModule,
     AuthModule,
     RestaurantsModule,
     OrdersModule,
     PaymentsModule,
     DeliveriesModule,
+    JobsModule,
   ],
   providers: [
     // Runs before the login check, so guessed tokens count too.
@@ -118,7 +121,6 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
           storage,
         ),
     },
-    DrizzleIdempotencyStore,
     // Global pipe: validates every parameter that declares a `schema`.
     { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
   ],

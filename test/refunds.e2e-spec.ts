@@ -73,11 +73,15 @@ describe('Refunds', () => {
     const { paymentId, checkoutUrl } = await openPage(id);
     await pressPay(checkoutUrl);
     await vi.waitFor(async () => expect(await orderStatus(id)).toBe('paid'));
+    // These tests are about refunds, which share the outbox with emails.
+    await db.execute(
+      sql`delete from nest_outbox.messages where topic = 'email.send'`,
+    );
     return { id, paymentId };
   };
   const waiting = async () => {
     const { rows } = await db.execute<{ topic: string }>(
-      sql`select topic, payload from nest_outbox.messages`,
+      sql`select topic, payload from nest_outbox.messages where topic = 'payment.refund'`,
     );
     return rows;
   };

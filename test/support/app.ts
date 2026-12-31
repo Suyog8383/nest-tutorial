@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { PasswordHasher, TokenService } from '@nestjs/authentication';
+import { ConfigService } from '@nestjs/config';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { App } from 'supertest/types.js';
@@ -22,7 +24,9 @@ export async function createTestApp({
   })
     // The real cost is about 0.25 s per password: right in production, slow here.
     .overrideProvider(PasswordHasher)
-    .useValue(new PasswordHasher({ logN: 10 }));
+    .useValue(new PasswordHasher({ logN: 10 }))
+    .overrideProvider(MailTransport)
+    .useValue(new InMemoryMailTransport());
   if (!throttle) {
     builder
       .overrideProvider(ThrottlerGuard)
@@ -35,6 +39,25 @@ export async function createTestApp({
   beforeInit?.(app);
   await app.init();
   return app;
+}
+
+/** The real app, with other values for some settings. */
+export async function appWithSettings(
+  settings: Record<string, string>,
+): Promise<INestApplication<App>> {
+  const get = Reflect.get(ConfigService.prototype, 'get') as (
+    ...args: unknown[]
+  ) => unknown;
+  const spy = vi
+    .spyOn(ConfigService.prototype, 'get')
+    .mockImplementation(function (this: ConfigService, ...args: unknown[]) {
+      return settings[args[0] as string] ?? get.apply(this, args);
+    });
+  try {
+    return await createTestApp();
+  } finally {
+    spy.mockRestore();
+  }
 }
 
 /**

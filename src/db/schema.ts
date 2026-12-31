@@ -134,6 +134,8 @@ export const orders = pgTable(
     statusChangedAt: timestamp('status_changed_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** When admins were told that no driver takes it. Null: not yet. */
+    driverAlertAt: timestamp('driver_alert_at', { withTimezone: true }),
   },
   (t) => [
     check('orders_total_positive', sql`${t.totalPaise} > 0`),
@@ -145,6 +147,11 @@ export const orders = pgTable(
     index('orders_available_idx')
       .on(t.statusChangedAt, t.id)
       .where(sql`${t.status} = 'ready' and ${t.driverId} is null`),
+    // Serves the job that ends late orders. A new order's status_changed_at is
+    // when it was placed.
+    index('orders_late_idx')
+      .on(t.status, t.statusChangedAt)
+      .where(sql`${t.status} in ('pending_payment', 'paid')`),
     // A driver carries one order at a time.
     uniqueIndex('orders_one_active_per_driver')
       .on(t.driverId)

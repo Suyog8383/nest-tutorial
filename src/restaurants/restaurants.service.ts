@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Page, PageQuery } from '../common/page.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
+import { MenuCache } from './menu-cache.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import type {
   Dish,
@@ -25,7 +26,10 @@ const DISH_NAME_TAKEN = 'This restaurant already has a dish with that name';
 
 @Injectable()
 export class RestaurantsService {
-  constructor(private readonly restaurants: RestaurantsRepository) {}
+  constructor(
+    private readonly restaurants: RestaurantsRepository,
+    private readonly menus: MenuCache,
+  ) {}
 
   list(query: ListRestaurants): Promise<Page<RestaurantSummary>> {
     return this.restaurants.listApproved(query);
@@ -33,7 +37,10 @@ export class RestaurantsService {
 
   async menu(id: number): Promise<Menu> {
     // Same answer for pending and missing, so nobody learns a pending one exists.
-    return found(await this.restaurants.findApprovedMenu(id), 'Restaurant');
+    const menu = await this.menus.get(id, () =>
+      this.restaurants.findApprovedMenu(id),
+    );
+    return found(menu, 'Restaurant');
   }
 
   listOwned(ownerId: number, query: PageQuery): Promise<Page<OwnedRestaurant>> {
@@ -56,10 +63,12 @@ export class RestaurantsService {
     id: number,
     changes: UpdateRestaurant,
   ): Promise<OwnedRestaurant> {
-    return found(
+    const restaurant = found(
       await this.restaurants.update(ownerId, id, changes),
       'Restaurant',
     );
+    await this.menus.forget(id);
+    return restaurant;
   }
 
   listByStatus(query: ReviewList): Promise<Page<OwnedRestaurant>> {
@@ -86,6 +95,7 @@ export class RestaurantsService {
     await this.assertOwned(ownerId, restaurantId);
     const dish = await this.restaurants.addDish(restaurantId, values);
     if (!dish) throw new ConflictException(DISH_NAME_TAKEN);
+    await this.menus.forget(restaurantId);
     return dish;
   }
 
@@ -96,7 +106,7 @@ export class RestaurantsService {
     changes: UpdateDish,
   ): Promise<Dish> {
     try {
-      return found(
+      const dish = found(
         await this.restaurants.updateDish(
           ownerId,
           restaurantId,
@@ -105,6 +115,8 @@ export class RestaurantsService {
         ),
         'Dish',
       );
+      await this.menus.forget(restaurantId);
+      return dish;
     } catch (error) {
       if (isUniqueViolation(error))
         throw new ConflictException(DISH_NAME_TAKEN);
@@ -123,6 +135,7 @@ export class RestaurantsService {
       dishId,
     );
     if (!isDeleted) throw new NotFoundException('Dish not found');
+    await this.menus.forget(restaurantId);
   }
 }
 

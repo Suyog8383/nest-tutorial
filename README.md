@@ -1,8 +1,8 @@
 # Food delivery API
 
-The backend of a food delivery app, built with NestJS and PostgreSQL to learn backend development one phase at a time.
+The backend of a food delivery app, built with NestJS, PostgreSQL and Redis to learn backend development one phase at a time.
 
-**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Menus come from a cache, late orders end by themselves, and customers and admins get emails (phase 5). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -13,7 +13,7 @@ cp -n .env.example .env   # your settings; -n keeps an existing .env
 openssl rand -base64 32   # paste the result into .env as JWT_SECRET
 echo "whsec_$(openssl rand -base64 32)"   # and this one as PAYMENTS_WEBHOOK_SECRET
 npm install
-npm run db:up             # start PostgreSQL in Docker, on port 5433
+npm run db:up             # start PostgreSQL (port 5433), Redis (6380) and Mailpit (8025) in Docker
 npm run db:migrate        # create the tables
 npm run db:seed           # delete all data, then add example data
 npm run start:dev         # http://localhost:3000
@@ -24,7 +24,7 @@ Restart `npm run provider` each time you seed: order ids start again from 1, and
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
-`npm run db:down` stops the database and keeps its data.
+`npm run db:down` stops PostgreSQL, Redis and Mailpit. The first two keep their data.
 
 The payment settings in `.env`:
 
@@ -33,6 +33,14 @@ The payment settings in `.env`:
 | `PAYMENTS_API_URL`, `PAYMENTS_API_KEY` | Where the provider is, and our key for it |
 | `PAYMENTS_WEBHOOK_SECRET` | Checks that a message really comes from the provider |
 | `OUTBOX_RELAY` | `on` sends waiting refunds; with `off` they stay in the database |
+
+Also in `.env`:
+
+| Setting | Meaning |
+|---|---|
+| `REDIS_URL` | Redis, for the cache and the jobs |
+| `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it only answers requests |
+| `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
 
 ### Example accounts
 
@@ -157,6 +165,14 @@ pending_payment ──→ paid ──→ accepted ──→ ready ──→ pick
        └→ cancelled ←┘             (customer)
 ```
 
+An order that nobody pays for in 15 minutes is cancelled by itself. So is a paid order that the restaurant doesn't answer in 10 minutes, and the customer gets the money back. A job looks for those every minute.
+
+The customer gets an email when an order is paid, rejected, or cancelled by itself. Locally, emails go to Mailpit, a fake inbox: open http://localhost:8025. An email is saved with the change (outbox), then waits in Redis (queue), so no request waits for the mail server. If that is down, the email is tried 10 times in about 45 minutes.
+
+Admins get an email when an order is ready for 30 minutes without a driver (once), and when refunds were given up (every hour until none is left).
+
+Another job runs every hour. It deletes expired idempotency keys, and the ids of webhooks and messages older than 30 days.
+
 Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 
 To follow one order, log in as each person and keep the tokens:
@@ -184,7 +200,20 @@ curl -X POST localhost:3000/deliveries/$ORDER/pick-up -H "Authorization: Bearer 
 curl -X POST localhost:3000/deliveries/$ORDER/deliver -H "Authorization: Bearer $DRIVER"
 ```
 
-The seed also adds one `paid`, one `accepted` and one `ready` order.
+The seed also adds one `paid`, one `accepted` and one `ready` order. If the app keeps running, the `paid` one is cancelled after 10 minutes, and the admin gets an email about the `ready` one after 30. `JOBS=off` prevents both.
+
+### When Redis is down
+
+The app starts and answers without Redis:
+
+| Part | Without Redis |
+|---|---|
+| Menus | Come from the database, about 0.2 seconds slower |
+| Orders, payments, refunds | Work as always |
+| Emails | Wait in PostgreSQL, and are sent when Redis is back |
+| Late orders, admin alerts, cleanup | Wait until Redis is back |
+
+Redis never holds the only copy of an order or a payment. If all its data is lost, the emails in the queue at that moment are lost too, and the scheduled jobs start again when the app restarts.
 
 ### Payments and refunds
 
@@ -262,6 +291,12 @@ curl 'localhost:3000/restaurants/1/menu'
 ```
 
 (`dishes` is shortened here.) Prices are in paise: `4500` is ₹45.00. A restaurant that is missing or not approved yet answers 404.
+
+Redis keeps each menu for 60 seconds, so most requests don't need the database. A change to the menu, or an order for a limited dish, deletes the copy, so customers see it at once. In the worst case, such as Redis failing at that moment, a menu is up to 60 seconds old. Orders never use the copy. If Redis is down, menus come from the database. To look inside:
+
+```bash
+docker compose exec redis redis-cli --scan --pattern 'menu:*'
+```
 
 ## Tests
 

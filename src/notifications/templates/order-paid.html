@@ -1,0 +1,14 @@
+<p>Hi {{ customer }},</p>
+<p>We got your payment for order #{{ id }}. {{ restaurant }} will answer in the next 10 minutes. If it doesn't, you get your money back.</p>
+<table>
+  {{#each items}}
+  <tr>
+    <td>{{ quantity }} × {{ name }}</td>
+    <td>{{ price }}</td>
+  </tr>
+  {{/each}}
+  <tr>
+    <td><strong>Total</strong></td>
+    <td><strong>{{ total }}</strong></td>
+  </tr>
+</table>

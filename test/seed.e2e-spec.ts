@@ -7,6 +7,7 @@ import {
   users,
 } from '../src/db/schema.js';
 import { addUser, openTestDb, resetDb } from './support/db.js';
+import { openTestRedis } from './support/redis.js';
 import { TEST_DATABASE_URL } from './support/test-database-url.js';
 
 describe('Seed', () => {
@@ -15,6 +16,35 @@ describe('Seed', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await db.$client.end();
+  });
+
+  /** The script runs when it is imported, on the database set here. */
+  const runSeed = async () => {
+    vi.resetModules();
+    vi.stubEnv('DATABASE_URL', TEST_DATABASE_URL);
+    vi.stubEnv('ALLOW_DB_RESET', 'true');
+    await import('../src/db/seed.js');
+  };
+
+  it('empties the cache and the emails queue', async () => {
+    const redis = await openTestRedis();
+    try {
+      for (const key of [
+        'menu:1',
+        'menu:2',
+        'bull:emails:1',
+        'bull:schedule:meta',
+      ]) {
+        await redis.set(key, 'x');
+      }
+
+      await runSeed();
+
+      // The schedule names no ids, so it stays.
+      expect(await redis.keys('*')).toEqual(['bull:schedule:meta']);
+    } finally {
+      await redis.close();
+    }
   });
 
   it('forgets everything old, and adds paid example orders', async () => {
@@ -43,10 +73,7 @@ describe('Seed', () => {
       insert into nest_outbox.inbox (consumer, message_id, processed_at)
       values ('payments', 'old-event', 0)`);
 
-    // The script runs when it is imported, on the database set here.
-    vi.stubEnv('DATABASE_URL', TEST_DATABASE_URL);
-    vi.stubEnv('ALLOW_DB_RESET', 'true');
-    await import('../src/db/seed.js');
+    await runSeed();
 
     expect(await db.$count(users)).toBe(5);
     // Kept, this login would now belong to the new user 1: the admin.

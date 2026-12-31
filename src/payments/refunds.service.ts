@@ -1,11 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
 import { Outbox, OutboxDeadLetters } from '@nestjs/outbox';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Tx } from '../db/transaction.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PaymentsRepository } from './payments.repository.js';
 import type { FailedRefund } from './payments.schemas.js';
 import { errorForAdmin } from './refund-error.js';
 
 export const REFUND_TOPIC = 'payment.refund';
+/** How many failed refunds an admin sees at once. */
+const SHOWN = 50;
 export type RefundMessage = { paymentId: number };
 
 /**
@@ -16,9 +21,11 @@ export type RefundMessage = { paymentId: number };
 @Injectable()
 export class RefundsService {
   constructor(
+    @InjectDrizzle() private readonly db: NodePgDatabase,
     private readonly payments: PaymentsRepository,
     private readonly outbox: Outbox<Tx>,
     private readonly deadLetters: OutboxDeadLetters,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Gives back what was paid for an order. Does nothing for an unpaid one. */
@@ -40,7 +47,7 @@ export class RefundsService {
   async listFailed(): Promise<FailedRefund[]> {
     const messages = await this.deadLetters.list({
       topic: REFUND_TOPIC,
-      limit: 50,
+      limit: SHOWN,
     });
     const paymentIdOf = ({ payload }: { payload: unknown }) =>
       (payload as RefundMessage).paymentId;
@@ -58,6 +65,19 @@ export class RefundsService {
         failedAt: new Date(message.failedAt).toISOString(),
       };
     });
+  }
+
+  /** Emails the admins when refunds were given up. */
+  async reportFailed(): Promise<void> {
+    const { length } = await this.deadLetters.list({
+      topic: REFUND_TOPIC,
+      limit: SHOWN + 1,
+    });
+    if (length === 0) return;
+    const count = length > SHOWN ? `more than ${SHOWN}` : String(length);
+    await this.db.transaction((tx) =>
+      this.notifications.email(tx, { kind: 'failed-refunds', count }),
+    );
   }
 
   /** Puts the message back in the outbox, with 30 new tries. */
