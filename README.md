@@ -202,6 +202,21 @@ curl -X POST localhost:3000/deliveries/$ORDER/deliver -H "Authorization: Bearer 
 
 The seed also adds one `paid`, one `accepted` and one `ready` order. If the app keeps running, the `paid` one is cancelled after 10 minutes, and the admin gets an email about the `ready` one after 30. `JOBS=off` prevents both.
 
+### Live connection
+
+Anyone who is logged in can keep a connection open with a [Socket.IO](https://socket.io/docs/v4/client-api/) client, on the same port as the API:
+
+```js
+const socket = io('http://localhost:3000', {
+  transports: ['websocket'],
+  auth: (send) => send({ token: accessToken }), // asked again for each connection
+});
+```
+
+- Without a valid token, the client gets `connect_error` with the message `Unauthorized`.
+- The connection ends when the access token expires, after 15 minutes. The client then gets `disconnect` with the reason `io server disconnect`: get a new token with `POST /auth/token/refresh`, and call `socket.connect()`.
+- Clients only listen. A message over 1 KB ends the connection.
+
 ### When Redis is down
 
 The app starts and answers without Redis:
