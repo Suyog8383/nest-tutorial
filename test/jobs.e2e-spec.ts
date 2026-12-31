@@ -7,10 +7,12 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { SCHEDULE_QUEUE } from '../src/jobs/schedule.processor.js';
 import { CleanupService } from '../src/jobs/cleanup.service.js';
+import { NotificationsService } from '../src/notifications/notifications.service.js';
 import { RefundsService } from '../src/payments/refunds.service.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { appWithSettings } from './support/app.js';
 import { openTestDb, resetDb } from './support/db.js';
+import { emptyRedis } from './support/redis.js';
 
 describe('Scheduled jobs', () => {
   const db = openTestDb();
@@ -36,7 +38,7 @@ describe('Scheduled jobs', () => {
   const workersReady = (queue: Queue, count: number) =>
     vi.waitFor(async () => {
       expect(await queue.getWorkersCount()).toBe(count);
-      expect(await queue.getJobSchedulersCount()).toBe(3);
+      expect(await queue.getJobSchedulersCount()).toBe(4);
     });
 
   it('has every job in its schedule', async () => {
@@ -49,6 +51,7 @@ describe('Scheduled jobs', () => {
     ).toEqual({
       'late-orders': '* * * * *',
       'failed-refunds': '0 * * * *',
+      'given-up-emails': '15 * * * *',
       cleanup: '30 * * * *',
     });
   });
@@ -62,11 +65,19 @@ describe('Scheduled jobs', () => {
       vi.spyOn(lateOrders, 'reportUnclaimed').mockResolvedValue(0),
       vi.spyOn(app.get(RefundsService), 'reportFailed').mockResolvedValue(),
       vi.spyOn(app.get(CleanupService), 'run').mockResolvedValue(),
+      vi
+        .spyOn(app.get(NotificationsService), 'retryGivenUp')
+        .mockResolvedValue(0),
     ];
     const queue = queueOf(app);
     await workersReady(queue, 1);
 
-    for (const name of ['late-orders', 'failed-refunds', 'cleanup']) {
+    for (const name of [
+      'late-orders',
+      'failed-refunds',
+      'given-up-emails',
+      'cleanup',
+    ]) {
       await queue.add(name, {});
     }
 
@@ -113,8 +124,44 @@ describe('Scheduled jobs', () => {
     const queue = queueOf(await start());
     await workersReady(queue, 1);
 
-    expect(await queue.getJobSchedulersCount()).toBe(3);
-    expect(await queue.getDelayedCount()).toBe(3);
+    expect(await queue.getJobSchedulersCount()).toBe(4);
+    expect(await queue.getDelayedCount()).toBe(4);
+  });
+
+  it('saves the schedule again when Redis lost its data', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const queue = queueOf(await start());
+      await workersReady(queue, 1);
+
+      await emptyRedis();
+      expect(await queue.getJobSchedulersCount()).toBe(0);
+      vi.advanceTimersByTime(60_000);
+
+      await workersReady(queue, 1);
+      expect(await queue.getDelayedCount()).toBe(4);
+    } finally {
+      await apps.pop()?.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves a complete schedule alone', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const queue = queueOf(await start());
+      await workersReady(queue, 1);
+      const save = vi.spyOn(queue, 'upsertJobScheduler');
+      const look = vi.spyOn(queue, 'getJobScheduler');
+
+      vi.advanceTimersByTime(60_000);
+
+      await vi.waitFor(() => expect(look).toHaveBeenCalledTimes(4));
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      await apps.pop()?.close();
+      vi.useRealTimers();
+    }
   });
 
   it('starts no worker with JOBS=off', async () => {

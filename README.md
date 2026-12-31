@@ -32,14 +32,14 @@ The payment settings in `.env`:
 |---|---|
 | `PAYMENTS_API_URL`, `PAYMENTS_API_KEY` | Where the provider is, and our key for it |
 | `PAYMENTS_WEBHOOK_SECRET` | Checks that a message really comes from the provider |
-| `OUTBOX_RELAY` | `on` sends waiting refunds; with `off` they stay in the database |
+| `OUTBOX_RELAY` | `on` sends waiting refunds, and passes waiting emails on to the queue; with `off` they stay in the database |
 
 Also in `.env`:
 
 | Setting | Meaning |
 |---|---|
 | `REDIS_URL` | Redis, for the cache and the jobs |
-| `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it only answers requests |
+| `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it does neither |
 | `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
 
 ### Example accounts
@@ -210,10 +210,10 @@ The app starts and answers without Redis:
 |---|---|
 | Menus | Come from the database, about 0.2 seconds slower |
 | Orders, payments, refunds | Work as always |
-| Emails | Wait in PostgreSQL, and are sent when Redis is back |
+| Emails | Wait in PostgreSQL, and are sent when Redis is back. After more than about 2.5 hours, it can take another hour |
 | Late orders, admin alerts, cleanup | Wait until Redis is back |
 
-Redis never holds the only copy of an order or a payment. If all its data is lost, the emails in the queue at that moment are lost too, and the scheduled jobs start again when the app restarts.
+Redis never holds the only copy of an order or a payment. If all its data is lost, the emails in the queue at that moment are lost too. The app checks every minute that its scheduled jobs are still there, and saves them again.
 
 ### Payments and refunds
 
