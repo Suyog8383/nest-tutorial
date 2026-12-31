@@ -1,12 +1,13 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
+import { UnrecoverableError } from 'bullmq';
 import type { Job } from 'bullmq';
 import { DevicesService } from '../devices/devices.service.js';
 import { messageFor, receiverOf } from './order-pushes.js';
 import { isTooLate, PUSH_QUEUE } from './push-job.js';
 import type { PushJob } from './push-job.js';
 import { PushRepository } from './push.repository.js';
-import { PushSender } from './push.sender.js';
+import { PushError, PushSender } from './push.sender.js';
 
 /** Sends the pushes in the queue. Most of the time it waits for Firebase. */
 @Processor(PUSH_QUEUE, { concurrency: 10 })
@@ -43,6 +44,9 @@ export class PushProcessor extends WorkerHost {
     try {
       return await this.sender.send(...args);
     } catch (error) {
+      if (error instanceof PushError) {
+        throw error.isPermanent ? new UnrecoverableError(error.message) : error;
+      }
       const { name, code } = error as Error & { code?: unknown };
       throw new Error([name, code].filter(Boolean).join(' '));
     }

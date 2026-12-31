@@ -11,6 +11,7 @@ import { DevicesService } from '../src/devices/devices.service.js';
 import { LiveGateway } from '../src/live/live.gateway.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { OrdersService } from '../src/orders/orders.service.js';
+import { PushError } from '../src/push/push.sender.js';
 import { PUSH_QUEUE } from '../src/push/push-job.js';
 import { appWithSettings, tokenFor } from './support/app.js';
 import {
@@ -208,6 +209,19 @@ describe('Push', () => {
     );
 
     expect(receivers()).toEqual(['phone', 'tablet']);
+  });
+
+  it('gives up at once when our own key is refused', async () => {
+    pushes.answerNext('phone', new PushError('key refused', true));
+    await byOwner('accept', await orderWith('paid'));
+    await deliver();
+
+    expect(receivers()).toEqual(['tablet']);
+    const [job] = await queue.getFailed();
+    expect(job.attemptsMade).toBe(1);
+    expect(job.failedReason).toContain('key refused');
+    // The device is fine: it stays.
+    expect(await db.$count(devices)).toBe(4);
   });
 
   it('makes one job per device when the outbox sends the same message twice', async () => {

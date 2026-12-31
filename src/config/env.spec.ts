@@ -47,6 +47,28 @@ describe('envSchema', () => {
     expect(read('http://localhost:4566')).toBe('http://localhost:4566');
   });
 
+  it('reads a list of origins, and none by default', () => {
+    const read = (CORS_ORIGINS?: string) =>
+      envSchema.parse({ ...valid, CORS_ORIGINS }).CORS_ORIGINS;
+
+    expect(read()).toEqual([]);
+    expect(read('')).toEqual([]);
+    expect(read('http://localhost:4200, https://a.example')).toEqual([
+      'http://localhost:4200',
+      'https://a.example',
+    ]);
+  });
+
+  it('needs a key file only for PUSH=fcm', () => {
+    const GOOGLE_APPLICATION_CREDENTIALS = '/keys/firebase.json';
+
+    expect(envSchema.parse(valid).PUSH).toBe('log');
+    expect(
+      envSchema.parse({ ...valid, PUSH: 'fcm', GOOGLE_APPLICATION_CREDENTIALS })
+        .PUSH,
+    ).toBe('fcm');
+  });
+
   it('refuses a webhook secret that does not start with whsec_', () => {
     const PAYMENTS_WEBHOOK_SECRET = 'ZXhhbXBsZSBvbmx5LCBub3QgYSByZWFsIG9uZQ==';
 
@@ -60,6 +82,12 @@ describe('envSchema', () => {
     { ...valid, API_DOCS: 'yes' },
     { ...valid, OUTBOX_RELAY: 'yes' },
     { ...valid, JOBS: 'yes' },
+    { ...valid, PUSH: 'yes' },
+    { ...valid, PUSH: 'fcm' },
+    { ...valid, PUSH: 'fcm', GOOGLE_APPLICATION_CREDENTIALS: '' },
+    { ...valid, CORS_ORIGINS: '*' },
+    { ...valid, CORS_ORIGINS: 'localhost:4200' },
+    { ...valid, CORS_ORIGINS: 'http://localhost:4200/' },
     { ...valid, DATABASE_URL: 'mysql://localhost/db' },
     { ...valid, PORT: '70000' },
     { ...valid, REDIS_URL: undefined },

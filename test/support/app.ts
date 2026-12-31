@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
+import { setupCors } from '../../src/config/cors.js';
 import { setupLive } from '../../src/live/redis-io.adapter.js';
 import { PushSender } from '../../src/push/push.sender.js';
 import { InMemoryPushSender } from './push.js';
@@ -48,6 +49,7 @@ export async function createTestApp({
   const app = moduleRef.createNestApplication<INestApplication<App>>({
     rawBody: true,
   });
+  setupCors(app);
   setupLive(app);
   beforeInit?.(app);
   await app.init();
@@ -56,7 +58,7 @@ export async function createTestApp({
 
 /** The real app, with other values for some settings. */
 export async function appWithSettings(
-  settings: Record<string, string>,
+  settings: Record<string, unknown>,
 ): Promise<INestApplication<App>> {
   const get = Reflect.get(ConfigService.prototype, 'get') as (
     ...args: unknown[]

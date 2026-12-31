@@ -42,6 +42,9 @@ Also in `.env`:
 | `REDIS_URL` | Redis, for the cache, the jobs and live updates |
 | `JOBS` | `on` (default) runs the scheduled jobs and sends the emails and pushes in this process; with `off` it does neither |
 | `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
+| `PUSH`, `GOOGLE_APPLICATION_CREDENTIALS` | `log` or `fcm`, and the path of Firebase's key file; see [Push notifications](#push-notifications) |
+| `CORS_ORIGINS` | Web pages that may call the API, with commas between, such as `http://localhost:4200`. Empty: none |
+| `FIREBASE_WEB_…` | Only for the test page |
 | `S3_ENDPOINT` | The address of Floci, which pretends to be AWS. Empty means real AWS |
 | `S3_REGION`, `S3_BUCKET` | Where the photos of dishes are stored |
 | `PHOTOS_URL` | Where browsers fetch the photos |
@@ -234,7 +237,7 @@ socket.on('order.changed', ({ orderId, status, changedAt }) => { /* ... */ });
 
 ### Push notifications
 
-A push reaches a phone when the app is closed. For now the app only writes a line in its log instead of sending one.
+A push reaches a phone when the app is closed. With `PUSH=log` (default) the app only writes a line in its log. With `PUSH=fcm` it sends through Firebase Cloud Messaging.
 
 | Change | Who gets a push |
 |---|---|
@@ -244,10 +247,23 @@ A push reaches a phone when the app is closed. For now the app only writes a lin
 
 What an app has to do:
 
-- Call `POST /me/devices` after each login and at each start. The same token always gives the same `id`.
+- Call `POST /me/devices` after each login and at each start, with the [installation ID](https://firebase.google.com/docs/cloud-messaging/web/get-started) from Firebase as `token`. The same token always gives the same `id`.
 - Call `DELETE /me/devices/:id` **before** it logs out. Otherwise the phone still gets pushes until somebody else logs in on it.
 
-A device belongs to one user: the last one who registered it. Each user keeps the 10 devices seen last. Each device has its own job in the queue, tried 5 times in about 2.5 minutes. A push that is more than 10 minutes late, or about a status the order no longer has, isn't sent.
+A device belongs to one user: the last one who registered it. Each user keeps the 10 devices seen last. Each device has its own job in the queue, tried 5 times in about 2.5 minutes. A push that is more than 10 minutes late, or about a status the order no longer has, isn't sent. Firebase drops a push that can't reach the phone for 10 minutes.
+
+**To send real ones**, you need a Firebase project (the free Spark plan is enough):
+
+1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → General**, and add a web app (the `</>` button) without Firebase Hosting. Copy four values into `.env`: `apiKey` to `FIREBASE_WEB_API_KEY`, `projectId` to `FIREBASE_WEB_PROJECT_ID`, `messagingSenderId` to `FIREBASE_WEB_SENDER_ID` and `appId` to `FIREBASE_WEB_APP_ID`.
+2. In **Project settings → Cloud Messaging → Web Push certificates**, generate a key pair. Copy the public key to `FIREBASE_WEB_PUSH_KEY`.
+3. In **Project settings → Service accounts**, generate a new private key. **This file is a secret:** whoever has it can send pushes as you. Keep it outside this project, never share it, and put its path in `GOOGLE_APPLICATION_CREDENTIALS`.
+4. Set `PUSH=fcm`, and restart the app.
+
+**The test page** shows live updates and receives pushes. Run `npm run test-page` next to the app, open <http://localhost:4200>, log in and press **Turn on push**. Then close the tab, but keep the browser open, and accept an order as described above: the notification comes from the browser. If nothing appears, check that your computer lets the browser show notifications.
+
+### Calls from web pages (CORS)
+
+A browser lets a page from another address read our answers only when `CORS_ORIGINS` names that address. It protects people who use a browser, not the API: `curl` and phone apps don't ask.
 
 ### When Redis is down
 

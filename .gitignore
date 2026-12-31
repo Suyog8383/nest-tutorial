@@ -43,6 +43,10 @@ lerna-debug.log*
 .env.*
 !.env.example
 
+# Firebase service account keys. They belong outside this folder anyway.
+*firebase-adminsdk*.json
+*service-account*.json
+
 # temp directory
 .temp
 .tmp

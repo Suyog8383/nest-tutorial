@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Food delivery test page</title>
+    <style>
+      body {
+        font: 16px/1.5 system-ui;
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      form,
+      #actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin: 1rem 0;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 0.4rem 0.6rem;
+      }
+      li {
+        margin: 0.3rem 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Food delivery test page</h1>
+    <form id="login">
+      <select name="email" aria-label="Account">
+        <option>customer@example.com</option>
+        <option>owner1@example.com</option>
+        <option>driver@example.com</option>
+      </select>
+      <input
+        name="password"
+        type="password"
+        value="local-dev-password"
+        aria-label="Password"
+      />
+      <button>Log in</button>
+    </form>
+    <div id="actions" hidden>
+      <button id="push" type="button">Turn on push</button>
+      <button id="logout" type="button">Log out</button>
+    </div>
+    <p id="status" role="status">Not logged in.</p>
+    <h2>What happened</h2>
+    <ul id="events"></ul>
+    <script src="/settings.js"></script>
+    <script type="module" src="/page.js"></script>
+  </body>
+</html>
