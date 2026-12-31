@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { InjectDisk, StorageDisk } from '@nestjs/storage';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { toPage } from '../common/page.js';
 import type { Page, PageQuery } from '../common/page.js';
 import { dishes, restaurants } from '../db/schema.js';
+import type { Tx } from '../db/transaction.js';
+import { PHOTOS_DISK } from '../photos/photos.module.js';
 import type {
   Dish,
   Menu,
@@ -35,11 +38,16 @@ const dishColumns = {
   pricePaise: dishes.pricePaise,
   isAvailable: dishes.isAvailable,
   quantity: dishes.quantity,
+  photoKey: dishes.photoKey,
 };
+type DishRow = Pick<typeof dishes.$inferSelect, keyof typeof dishColumns>;
 
 @Injectable()
 export class RestaurantsRepository {
-  constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
+  constructor(
+    @InjectDrizzle() private readonly db: NodePgDatabase,
+    @InjectDisk(PHOTOS_DISK) private readonly photos: StorageDisk,
+  ) {}
 
   async listApproved({
     city,
@@ -159,7 +167,7 @@ export class RestaurantsRepository {
       .values({ ...values, restaurantId })
       .onConflictDoNothing({ target: [dishes.restaurantId, dishes.name] })
       .returning(dishColumns);
-    return row ?? null;
+    return row ? this.toDish(row) : null;
   }
 
   /** Null when the dish is missing or in somebody else's restaurant. */
@@ -174,20 +182,57 @@ export class RestaurantsRepository {
       .set(changes)
       .where(this.ownedDish(ownerId, restaurantId, dishId))
       .returning(dishColumns);
-    return row ?? null;
+    return row ? this.toDish(row) : null;
   }
 
-  /** False when the dish is missing or in somebody else's restaurant. */
-  async deleteDish(
+  async isOwnedDish(
     ownerId: number,
     restaurantId: number,
     dishId: number,
   ): Promise<boolean> {
-    const deleted = await this.db
+    const condition = this.ownedDish(ownerId, restaurantId, dishId);
+    return (await this.db.$count(dishes, condition)) > 0;
+  }
+
+  /** Null when the dish is missing or in somebody else's restaurant. */
+  async setPhoto(
+    tx: Tx,
+    ownerId: number,
+    restaurantId: number,
+    dishId: number,
+    photoKey: string | null,
+  ): Promise<{ dish: Dish; oldKey: string | null } | null> {
+    // Locked, so of two uploads at once the second one sees the first one's key.
+    const [old] = await tx
+      .select({ key: dishes.photoKey })
+      .from(dishes)
+      .where(this.ownedDish(ownerId, restaurantId, dishId))
+      .for('update');
+    if (!old) return null;
+    const [row] = await tx
+      .update(dishes)
+      .set({ photoKey })
+      .where(eq(dishes.id, dishId))
+      .returning(dishColumns);
+    return { dish: this.toDish(row), oldKey: old.key };
+  }
+
+  async isPhotoUsed(key: string): Promise<boolean> {
+    return (await this.db.$count(dishes, eq(dishes.photoKey, key))) > 0;
+  }
+
+  /** Null when the dish is missing or in somebody else's restaurant. */
+  async deleteDish(
+    tx: Tx,
+    ownerId: number,
+    restaurantId: number,
+    dishId: number,
+  ): Promise<{ photoKey: string | null } | null> {
+    const [deleted] = await tx
       .delete(dishes)
       .where(this.ownedDish(ownerId, restaurantId, dishId))
-      .returning({ id: dishes.id });
-    return deleted.length > 0;
+      .returning({ photoKey: dishes.photoKey });
+    return deleted ?? null;
   }
 
   /** The dish has this id, and its restaurant is the user's. */
@@ -197,6 +242,10 @@ export class RestaurantsRepository {
       .from(restaurants)
       .where(owned(ownerId, restaurantId));
     return and(eq(dishes.id, dishId), inArray(dishes.restaurantId, mine));
+  }
+
+  private toDish({ photoKey, ...dish }: DishRow): Dish {
+    return { ...dish, photoUrl: photoKey && this.photos.url(photoKey) };
   }
 
   private async findMenu(condition: SQL | undefined): Promise<Menu | null> {
@@ -211,7 +260,7 @@ export class RestaurantsRepository {
     if (rows.length === 0) return null;
     return {
       restaurant: rows[0].restaurant,
-      dishes: rows.flatMap(({ dish }) => (dish ? [dish] : [])),
+      dishes: rows.flatMap(({ dish }) => (dish ? [this.toDish(dish)] : [])),
     };
   }
 }

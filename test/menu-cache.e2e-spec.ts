@@ -205,7 +205,7 @@ describe('Menu cache', () => {
       // Not allowed, so nothing changes.
       await cancel((body as { id: number }).id).expect(409);
 
-      expect(await redis.exists(`menu:${restaurantId}`)).toBe(1);
+      expect(await redis.exists(`menu:v2:${restaurantId}`)).toBe(1);
     });
 
     it('keeps the entry when the order fails', async () => {
@@ -214,7 +214,7 @@ describe('Menu cache', () => {
 
       await place(2).expect(409);
 
-      expect(await redis.exists(`menu:${restaurantId}`)).toBe(1);
+      expect(await redis.exists(`menu:v2:${restaurantId}`)).toBe(1);
     });
 
     it('forgets only the menu of that restaurant', async () => {
@@ -224,7 +224,7 @@ describe('Menu cache', () => {
 
       await send('patch', `/dishes/${dishId}`, { pricePaise: 100 }).expect(200);
 
-      expect(await redis.keys('*')).toEqual([`menu:${other}`]);
+      expect(await redis.keys('*')).toEqual([`menu:v2:${other}`]);
     });
 
     it('takes the new price for an order while the cache still has the old one', async () => {

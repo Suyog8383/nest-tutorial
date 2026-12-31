@@ -43,6 +43,19 @@ services:
       # Read the emails on http://localhost:8025
       - '127.0.0.1:8025:8025'
 
+  # Pretends to be AWS. We use its S3, for the photos of dishes.
+  floci:
+    image: floci/floci:2.7.0
+    environment:
+      # Keeps the photos after a restart.
+      FLOCI_STORAGE_MODE: persistent
+    ports:
+      # Only this machine can connect: it accepts every password.
+      - '127.0.0.1:4566:4566'
+    volumes:
+      - flocidata:/app/data
+
 volumes:
   pgdata:
   redisdata:
+  flocidata:

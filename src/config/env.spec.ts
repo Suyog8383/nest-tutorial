@@ -7,6 +7,9 @@ const valid = {
   JWT_SECRET: 'x'.repeat(32),
   SMTP_URL: 'smtp://localhost:1025',
   MAIL_FROM: 'Food Delivery <orders@example.com>',
+  S3_REGION: 'ap-south-1',
+  S3_BUCKET: 'food-photos-dev',
+  PHOTOS_URL: 'http://localhost:4566/food-photos-dev',
   PAYMENTS_API_URL: 'http://localhost:4000',
   PAYMENTS_API_KEY: 'example',
   PAYMENTS_WEBHOOK_SECRET: 'whsec_ZXhhbXBsZSBvbmx5LCBub3QgYSByZWFsIG9uZQ==',
@@ -35,6 +38,15 @@ describe('envSchema', () => {
     expect(read('true')).toBe(true);
   });
 
+  it('uses real AWS when S3_ENDPOINT is empty', () => {
+    const read = (S3_ENDPOINT?: string) =>
+      envSchema.parse({ ...valid, S3_ENDPOINT }).S3_ENDPOINT;
+
+    expect(read()).toBeUndefined();
+    expect(read('')).toBeUndefined();
+    expect(read('http://localhost:4566')).toBe('http://localhost:4566');
+  });
+
   it('refuses a webhook secret that does not start with whsec_', () => {
     const PAYMENTS_WEBHOOK_SECRET = 'ZXhhbXBsZSBvbmx5LCBub3QgYSByZWFsIG9uZQ==';
 
@@ -54,6 +66,10 @@ describe('envSchema', () => {
     { ...valid, REDIS_URL: 'http://localhost:6380' },
     { ...valid, SMTP_URL: 'http://localhost:1025' },
     { ...valid, MAIL_FROM: undefined },
+    { ...valid, S3_ENDPOINT: 'localhost:4566' },
+    { ...valid, S3_REGION: undefined },
+    { ...valid, S3_BUCKET: '' },
+    { ...valid, PHOTOS_URL: undefined },
     { ...valid, JWT_SECRET: undefined },
     { ...valid, JWT_SECRET: 'x'.repeat(31) },
     { ...valid, PAYMENTS_API_URL: 'ftp://localhost' },

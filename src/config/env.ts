@@ -24,6 +24,17 @@ export const envSchema = z.object({
   /** The mail server, and the sender of our emails. */
   SMTP_URL: z.url({ protocol: /^smtps?$/ }),
   MAIL_FROM: z.string().min(3),
+  /** Only for Floci on your computer. Empty means real AWS. */
+  S3_ENDPOINT: z
+    .literal('')
+    .transform(() => undefined)
+    .or(z.url({ protocol: /^https?$/ }))
+    .optional(),
+  /** Where the photos of dishes are stored. */
+  S3_REGION: z.string().min(1),
+  S3_BUCKET: z.string().min(3),
+  /** Where browsers fetch the photos. */
+  PHOTOS_URL: z.url({ protocol: /^https?$/ }),
   /** Shows the API docs on /docs, to anyone who can reach the app. */
   API_DOCS: z
     .enum(['true', 'false'])

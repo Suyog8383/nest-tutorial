@@ -67,4 +67,8 @@ export class MenuCache {
   }
 }
 
-const keyOf = (restaurantId: number) => `menu:${restaurantId}`;
+/**
+ * Another number for each change of what a menu contains. During a deploy the
+ * old and new version of the app run together, and must not share menus.
+ */
+const keyOf = (restaurantId: number) => `menu:v2:${restaurantId}`;

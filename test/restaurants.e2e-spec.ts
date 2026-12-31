@@ -139,6 +139,7 @@ describe('Restaurants', () => {
             pricePaise: 24900,
             isAvailable: true,
             quantity: 5,
+            photoUrl: null,
           },
           {
             id: thali,
@@ -146,6 +147,7 @@ describe('Restaurants', () => {
             pricePaise: 18000,
             isAvailable: false,
             quantity: null,
+            photoUrl: null,
           },
         ],
       });

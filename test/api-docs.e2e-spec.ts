@@ -6,7 +6,7 @@ import type { App } from 'supertest/types.js';
 import { setupApiDocs } from '../src/config/api-docs.js';
 import { createTestApp } from './support/app.js';
 
-type Method = 'get' | 'post' | 'patch' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 /** Endpoints in the README's first table, such as "post /auth/token". */
 function readmeEndpoints(): string[] {

@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { PasswordHasher, TokenService } from '@nestjs/authentication';
 import { ConfigService } from '@nestjs/config';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import { InMemoryDisk, STORAGE_MODULE_OPTIONS } from '@nestjs/storage';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { App } from 'supertest/types.js';
@@ -27,7 +28,13 @@ export async function createTestApp({
     .overrideProvider(PasswordHasher)
     .useValue(new PasswordHasher({ logN: 10 }))
     .overrideProvider(MailTransport)
-    .useValue(new InMemoryMailTransport());
+    .useValue(new InMemoryMailTransport())
+    .overrideProvider(STORAGE_MODULE_OPTIONS)
+    .useValue({
+      disks: {
+        photos: new InMemoryDisk({ publicUrl: process.env.PHOTOS_URL }),
+      },
+    });
   if (!throttle) {
     builder
       .overrideProvider(ThrottlerGuard)

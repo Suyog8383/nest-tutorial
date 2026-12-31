@@ -13,7 +13,8 @@ cp -n .env.example .env   # your settings; -n keeps an existing .env
 openssl rand -base64 32   # paste the result into .env as JWT_SECRET
 echo "whsec_$(openssl rand -base64 32)"   # and this one as PAYMENTS_WEBHOOK_SECRET
 npm install
-npm run db:up             # start PostgreSQL (port 5433), Redis (6380) and Mailpit (8025) in Docker
+npm run db:up             # start PostgreSQL (port 5433), Redis (6380), Mailpit (8025) and Floci (4566) in Docker
+npm run storage:setup     # create the bucket for photos in Floci
 npm run db:migrate        # create the tables
 npm run db:seed           # delete all data, then add example data
 npm run start:dev         # http://localhost:3000
@@ -24,7 +25,7 @@ Restart `npm run provider` each time you seed: order ids start again from 1, and
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
-`npm run db:down` stops PostgreSQL, Redis and Mailpit. The first two keep their data.
+`npm run db:down` stops them. All except Mailpit keep their data.
 
 The payment settings in `.env`:
 
@@ -41,6 +42,10 @@ Also in `.env`:
 | `REDIS_URL` | Redis, for the cache, the jobs and live updates |
 | `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it does neither |
 | `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
+| `S3_ENDPOINT` | The address of Floci, which pretends to be AWS. Empty means real AWS |
+| `S3_REGION`, `S3_BUCKET` | Where the photos of dishes are stored |
+| `PHOTOS_URL` | Where browsers fetch the photos |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The keys for S3. Floci accepts any |
 
 ### Example accounts
 
@@ -100,6 +105,7 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /restaurants`, `PATCH /restaurants/:id` | owner | Add or change a restaurant: `name`, `city` |
 | `POST /restaurants/:id/dishes` | owner | Add a dish: `name`, `pricePaise`, `isAvailable`, `quantity` (left out or `null`: no limit) |
 | `PATCH`, `DELETE /restaurants/:id/dishes/:dishId` | owner | Change or delete a dish |
+| `PUT`, `DELETE /restaurants/:id/dishes/:dishId/photo` | owner | Set or remove a dish's photo: JPEG, PNG or WebP, at most 5 MB, as a file named `photo` |
 | `POST /orders` | customer | Order from one restaurant: `restaurantId`, `items` (`dishId`, `quantity` 1 to 20), `deliveryAddress`. Needs an `Idempotency-Key` header |
 | `GET /orders`, `GET /orders/:id` | customer | Your orders, newest first |
 | `POST /orders/:id/payment` | customer | Get the provider's page to pay for an order |
@@ -128,8 +134,10 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | 403 | Logged in, but your role can't do this |
 | 404 | It doesn't exist, or it isn't yours |
 | 409 | The email or dish name is already taken, a dish is sold out or not available, the order's status doesn't allow the change, or a driver can't take the order |
+| 413, 415 | The photo is over 5 MB, or not a JPEG, PNG or WebP image |
 | 422 | This `Idempotency-Key` was already used for another request |
 | 502, 504 | The payment provider failed or didn't answer; try again |
+| 503 | Photos can't be stored right now; try again later |
 | 429 | Too many requests; `Retry-After` headers say how long to wait |
 
 Rate limits, per IP address:
@@ -318,6 +326,19 @@ Redis keeps each menu for 60 seconds, so most requests don't need the database. 
 ```bash
 docker compose exec redis redis-cli --scan --pattern 'menu:*'
 ```
+
+### Photos of dishes
+
+```bash
+curl -X PUT localhost:3000/restaurants/1/dishes/1/photo \
+  -H "Authorization: Bearer $TOKEN" -F photo=@naan.jpg
+```
+
+The answer is the dish with its `photoUrl`. The app checks the photo and stores it in S3; browsers then fetch it straight from there, not from the app. The type comes from the first bytes of the file, not from its name.
+
+A new photo always gets a new address, so browsers may keep each one for a year. The old file is deleted 5 minutes later. The same happens to a file that no dish uses because something failed during the upload.
+
+Photos are public: anybody with the address can see them. When S3 is down, uploads answer 503 and everything else works.
 
 ## Tests
 

@@ -127,7 +127,13 @@ describe('Owner restaurants', () => {
       `/restaurants/${id}/dishes`,
       newDish,
     ).expect(201);
-    const dish = { id: 1, ...newDish, isAvailable: true, quantity: null };
+    const dish = {
+      id: 1,
+      ...newDish,
+      isAvailable: true,
+      quantity: null,
+      photoUrl: null,
+    };
     expect(created.body).toEqual(dish);
     expect(await menu()).toEqual([dish]);
 

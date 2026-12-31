@@ -3,8 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Page, PageQuery } from '../common/page.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
+import { DishPhotosService } from './dish-photos.service.js';
 import { MenuCache } from './menu-cache.js';
 import { RestaurantsRepository } from './restaurants.repository.js';
 import type {
@@ -27,8 +30,10 @@ const DISH_NAME_TAKEN = 'This restaurant already has a dish with that name';
 @Injectable()
 export class RestaurantsService {
   constructor(
+    @InjectDrizzle() private readonly db: NodePgDatabase,
     private readonly restaurants: RestaurantsRepository,
     private readonly menus: MenuCache,
+    private readonly photos: DishPhotosService,
   ) {}
 
   list(query: ListRestaurants): Promise<Page<RestaurantSummary>> {
@@ -129,12 +134,13 @@ export class RestaurantsService {
     restaurantId: number,
     dishId: number,
   ): Promise<void> {
-    const isDeleted = await this.restaurants.deleteDish(
-      ownerId,
-      restaurantId,
-      dishId,
-    );
-    if (!isDeleted) throw new NotFoundException('Dish not found');
+    await this.db.transaction(async (tx) => {
+      const { photoKey } = found(
+        await this.restaurants.deleteDish(tx, ownerId, restaurantId, dishId),
+        'Dish',
+      );
+      if (photoKey) await this.photos.deleteUnused(tx, photoKey);
+    });
     await this.menus.forget(restaurantId);
   }
 }

@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1b717aae-ef26-4a7f-a887-29edcf7e78ad",
+  "prevIds": [
+    "cde6e42d-138b-4675-adf3-d6acef2e99ea"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "dishes",
+        "photo_key"
+      ],
+      "writes": [
+        "s|col|public.dishes.photo_key",
+        "n|col|public.dishes.photo_key",
+        "e|col|public.dishes.photo_key"
+      ],
+      "reads": [
+        "n|tbl|public.dishes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dishes",
+        "name": "photo_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

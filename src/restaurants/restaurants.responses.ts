@@ -21,6 +21,8 @@ export const dishSchema = z.object({
   isAvailable: z.boolean(),
   /** How many are left. Null means no limit. */
   quantity: z.int().min(0).nullable(),
+  /** A new photo gets a new address. Null means no photo. */
+  photoUrl: z.url().nullable(),
 });
 
 export const menuSchema = z.object({

@@ -27,6 +27,10 @@ export default defineConfig({
       // Not used: test apps keep their emails in memory.
       SMTP_URL: 'smtp://127.0.0.1:1',
       MAIL_FROM: 'Food Delivery <orders@example.com>',
+      // Not used: test apps keep their photos in memory.
+      S3_REGION: 'ap-south-1',
+      S3_BUCKET: 'not-used',
+      PHOTOS_URL: 'http://photos.test/bucket',
       // Tests send no telemetry, also when .env has the keys.
       OBSERVE_APP_KEY: '',
       OBSERVE_APP_SECRET: '',

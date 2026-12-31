@@ -99,6 +99,8 @@ export const dishes = pgTable(
     isAvailable: boolean('is_available').notNull().default(true),
     /** How many are left. Null means no limit. */
     quantity: integer(),
+    /** The name of the photo's file in S3. Not the address: that can change. */
+    photoKey: text('photo_key'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
