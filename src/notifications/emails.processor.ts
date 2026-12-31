@@ -52,6 +52,8 @@ export class EmailsProcessor extends WorkerHost {
         });
         return;
       }
+      // A late email would be wrong now. Another one tells what happened.
+      if (data.kind === 'order-paid' && order.isCancelled) return;
       await this.mailer.send(OrderMail, {
         ...options,
         to: { address: order.customer.email },

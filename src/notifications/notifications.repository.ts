@@ -10,6 +10,8 @@ export type OrderForEmail = {
   restaurant: string;
   /** Cooked, and no driver has claimed it. */
   needsDriver: boolean;
+  /** By anyone, for any reason. */
+  isCancelled: boolean;
   customer: { name: string; email: string };
   items: { name: string; pricePaise: number; quantity: number }[];
 };
@@ -44,7 +46,8 @@ export class NotificationsRepository {
       .where(eq(orderItems.orderId, id))
       .orderBy(asc(orderItems.id));
     const needsDriver = status === 'ready' && driverId === null;
-    return { ...order, needsDriver, items };
+    const isCancelled = status === 'cancelled' || status === 'rejected';
+    return { ...order, needsDriver, isCancelled, items };
   }
 
   async listAdminEmails(): Promise<string[]> {

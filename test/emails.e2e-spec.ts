@@ -12,6 +12,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { orders } from '../src/db/schema.js';
 import { EMAILS_QUEUE } from '../src/notifications/email-job.js';
+import { NotificationsService } from '../src/notifications/notifications.service.js';
 import { RefundsService } from '../src/payments/refunds.service.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { OrdersService } from '../src/orders/orders.service.js';
@@ -266,6 +267,52 @@ describe('Emails', () => {
       proxy.close();
     }
   }, 10_000);
+
+  it('sends an email that was given up while Redis was down for hours', async () => {
+    await markPaid(await addOrderWith('pending_payment'));
+    await db.execute(sql`update nest_outbox.messages set attempts = 29`);
+    // Nothing listens on port 1.
+    const other = await appWithSettings({ REDIS_URL: 'redis://127.0.0.1:1' });
+    try {
+      expect(await runRelay(other)).toMatchObject({ deadLettered: 1 });
+    } finally {
+      await other.close();
+    }
+    const notifications = app.get(NotificationsService);
+
+    expect(await notifications.retryGivenUp()).toBe(1);
+    expect(await notifications.retryGivenUp()).toBe(0);
+    await deliver();
+
+    expect(mailbox.mails).toHaveLength(1);
+  });
+
+  it.each(['rejected', 'cancelled'] as const)(
+    "doesn't say an order is paid when it is already %s",
+    async (status) => {
+      const id = await addOrderWith('pending_payment');
+      await markPaid(id);
+      await db.update(orders).set({ status }).where(eq(orders.id, id));
+
+      await deliver();
+
+      mailbox.assertNotSent();
+      expect(await queue.getFailedCount()).toBe(0);
+    },
+  );
+
+  it('still confirms the payment when the restaurant was faster', async () => {
+    const id = await addOrderWith('pending_payment');
+    await markPaid(id);
+    await act(`/restaurants/${restaurantId}/orders/${id}/accept`, ownerId);
+
+    await deliver();
+
+    const { text } = mailbox.assertSent();
+    expect(text).toContain('We got your payment');
+    // Not true any more.
+    expect(text).not.toContain('in the next 10 minutes');
+  });
 
   it('shows a dish name with HTML as text', async () => {
     const id = await addOrderWith('pending_payment', [
