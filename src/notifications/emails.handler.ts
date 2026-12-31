@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { OnOutboxMessage } from '@nestjs/outbox';
 import type { OutboxHandlerContext } from '@nestjs/outbox';
 import type { Queue } from 'bullmq';
+import { within } from '../redis/within.js';
 import { EMAILS_QUEUE } from './email-job.js';
 import type { EmailJob } from './email-job.js';
 import { EMAIL_TOPIC } from './notifications.service.js';
@@ -32,21 +33,5 @@ export class EmailsHandler {
       removeOnFail: { age: 14 * DAY_S },
     });
     await within(PATIENCE_MS, adding);
-  }
-}
-
-/** Without a connection, adding a job waits until Redis is back. */
-async function within(ms: number, work: Promise<unknown>): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`Redis didn't answer in ${ms} ms`)),
-      ms,
-    );
-  });
-  try {
-    await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
   }
 }

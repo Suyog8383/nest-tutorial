@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OutboxInbox } from '@nestjs/outbox';
 import { DrizzleIdempotencyStore } from '../common/idempotency.store.js';
+import { DevicesService } from '../devices/devices.service.js';
 
 const BATCH = 1000;
 
@@ -12,6 +13,7 @@ export class CleanupService {
   constructor(
     private readonly idempotency: DrizzleIdempotencyStore,
     private readonly inbox: OutboxInbox,
+    private readonly devices: DevicesService,
   ) {}
 
   async run(): Promise<void> {
@@ -24,8 +26,9 @@ export class CleanupService {
     } while (deleted === BATCH);
     // Much longer than the provider repeats a webhook.
     const messages = await this.inbox.prune('30d');
+    const devices = await this.devices.forgetUnseen();
     this.logger.log(
-      `Deleted ${keys} idempotency keys, ${messages} message ids`,
+      `Deleted ${keys} idempotency keys, ${messages} message ids, ${devices} devices`,
     );
   }
 }

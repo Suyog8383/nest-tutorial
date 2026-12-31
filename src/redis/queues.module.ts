@@ -23,13 +23,23 @@ async function isAnswering(queue: Queue | Worker): Promise<boolean> {
 }
 
 class AppQueue extends Queue {
+  private answer: Promise<boolean> | undefined;
+
   constructor(...args: ConstructorParameters<typeof Queue>) {
     super(...args);
     this.on('error', logOnce(new Logger(`Queue ${this.name}`)));
   }
 
+  /**
+   * Nest closes one queue after the other, but runs this for all of them first.
+   * So they all ask at once, and more queues don't make stopping slower.
+   */
+  beforeApplicationShutdown(): void {
+    this.answer = isAnswering(this);
+  }
+
   override async close(): Promise<void> {
-    if (await isAnswering(this)) return super.close();
+    if (await (this.answer ?? isAnswering(this))) return super.close();
     await this.getBackend().close(true);
   }
 }

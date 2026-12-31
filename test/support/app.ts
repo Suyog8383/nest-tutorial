@@ -8,6 +8,8 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
 import { setupLive } from '../../src/live/redis-io.adapter.js';
+import { PushSender } from '../../src/push/push.sender.js';
+import { InMemoryPushSender } from './push.js';
 
 /**
  * The real app, connected to the test database. Close it after the tests.
@@ -29,6 +31,8 @@ export async function createTestApp({
     .useValue(new PasswordHasher({ logN: 10 }))
     .overrideProvider(MailTransport)
     .useValue(new InMemoryMailTransport())
+    .overrideProvider(PushSender)
+    .useValue(new InMemoryPushSender())
     .overrideProvider(STORAGE_MODULE_OPTIONS)
     .useValue({
       disks: {

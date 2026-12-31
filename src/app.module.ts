@@ -22,6 +22,7 @@ import { JobsModule } from './jobs/jobs.module.js';
 import { LiveModule } from './live/live.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
+import { PushModule } from './push/push.module.js';
 import { RestaurantsModule } from './restaurants/restaurants.module.js';
 import type { User } from './users/user.js';
 
@@ -107,6 +108,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PaymentsModule,
     DeliveriesModule,
     LiveModule,
+    PushModule,
     JobsModule,
   ],
   providers: [

@@ -3,7 +3,12 @@ import { signWebhook } from '@nestjs/webhooks/testing';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { idempotencyKeys, orders, payments } from '../src/db/schema.js';
+import {
+  devices,
+  idempotencyKeys,
+  orders,
+  payments,
+} from '../src/db/schema.js';
 import { CleanupService } from '../src/jobs/cleanup.service.js';
 import { createTestApp } from './support/app.js';
 import {
@@ -62,6 +67,20 @@ describe('Cleanup', () => {
     const keys = await db.select().from(idempotencyKeys);
     expect(keys.map(({ key }) => key)).toEqual(['valid']);
     expect(await seenMessages()).toEqual(['recent']);
+  });
+
+  it('deletes devices that were not seen for 60 days', async () => {
+    const userId = await addUser(db);
+    const seen = (days: number) => sql`now() - make_interval(days => ${days})`;
+    await db.insert(devices).values([
+      { userId, token: 'old', lastSeenAt: seen(61) },
+      { userId, token: 'recent', lastSeenAt: seen(59) },
+    ]);
+
+    await cleanUp();
+
+    const rows = await db.select().from(devices);
+    expect(rows.map(({ token }) => token)).toEqual(['recent']);
   });
 
   it('deletes more than one batch', async () => {

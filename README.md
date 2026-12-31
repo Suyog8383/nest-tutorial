@@ -33,14 +33,14 @@ The payment settings in `.env`:
 |---|---|
 | `PAYMENTS_API_URL`, `PAYMENTS_API_KEY` | Where the provider is, and our key for it |
 | `PAYMENTS_WEBHOOK_SECRET` | Checks that a message really comes from the provider |
-| `OUTBOX_RELAY` | `on` sends waiting refunds, and passes waiting emails on to the queue; with `off` they stay in the database |
+| `OUTBOX_RELAY` | `on` sends waiting refunds, and passes waiting emails and pushes on to the queue; with `off` they stay in the database |
 
 Also in `.env`:
 
 | Setting | Meaning |
 |---|---|
 | `REDIS_URL` | Redis, for the cache, the jobs and live updates |
-| `JOBS` | `on` (default) runs the scheduled jobs and sends the emails in this process; with `off` it does neither |
+| `JOBS` | `on` (default) runs the scheduled jobs and sends the emails and pushes in this process; with `off` it does neither |
 | `SMTP_URL`, `MAIL_FROM` | The mail server, and the sender of our emails |
 | `S3_ENDPOINT` | The address of Floci, which pretends to be AWS. Empty means real AWS |
 | `S3_REGION`, `S3_BUCKET` | Where the photos of dishes are stored |
@@ -99,6 +99,8 @@ curl -X POST localhost:3000/admin/restaurants/PASTE_ID_HERE/approve \
 | `POST /auth/token/refresh` | anyone with a refresh token | Swap a `refreshToken` for a new pair; each one works once |
 | `POST /auth/token/revoke` | anyone with a refresh token | Log out |
 | `GET /me` | logged in | Your account |
+| `POST /me/devices` | logged in | Get pushes on this phone or browser: `token`. The answer has the device's `id` |
+| `DELETE /me/devices/:id` | logged in | No more pushes on this device |
 | `GET /restaurants` | anyone | Approved restaurants |
 | `GET /restaurants/:id/menu` | anyone | The menu of an approved restaurant |
 | `GET /me/restaurants`, `GET /me/restaurants/:id/menu` | owner | Your restaurants, pending ones included |
@@ -179,7 +181,7 @@ The customer gets an email when an order is paid, rejected, or cancelled by itse
 
 Admins get an email when an order is ready for 30 minutes without a driver (once), and when refunds were given up (every hour until none is left).
 
-Another job runs every hour. It deletes expired idempotency keys, and the ids of webhooks and messages older than 30 days.
+Another job runs every hour. It deletes expired idempotency keys, the ids of webhooks and messages older than 30 days, and devices that were not seen for 60 days.
 
 Any other change answers 409. A cancelled or rejected order returns its limited dishes to the menu, and the customer gets the money back. If the provider doesn't answer, the refund is tried again for about 2.5 to 5 hours, 30 times in total, with longer and longer waits. After that, or when the provider refuses it, an admin can see it and retry it. Only the payment provider's message makes an order `paid`.
 
@@ -230,6 +232,23 @@ socket.on('order.changed', ({ orderId, status, changedAt }) => { /* ... */ });
 - The connection ends when the access token expires, after 15 minutes. The client then gets `disconnect` with the reason `io server disconnect`: get a new token with `POST /auth/token/refresh`, and call `socket.connect()`.
 - Clients only listen. A message over 1 KB ends the connection.
 
+### Push notifications
+
+A push reaches a phone when the app is closed. For now the app only writes a line in its log instead of sending one.
+
+| Change | Who gets a push |
+|---|---|
+| Paid | the restaurant's owner |
+| Accepted, rejected, picked up, delivered, or cancelled by itself | the customer |
+| Cancelled by the customer, or ready | nobody |
+
+What an app has to do:
+
+- Call `POST /me/devices` after each login and at each start. The same token always gives the same `id`.
+- Call `DELETE /me/devices/:id` **before** it logs out. Otherwise the phone still gets pushes until somebody else logs in on it.
+
+A device belongs to one user: the last one who registered it. Each user keeps the 10 devices seen last. Each device has its own job in the queue, tried 5 times in about 2.5 minutes. A push that is more than 10 minutes late, or about a status the order no longer has, isn't sent.
+
 ### When Redis is down
 
 The app starts and answers without Redis:
@@ -239,10 +258,11 @@ The app starts and answers without Redis:
 | Menus | Come from the database, about 0.2 seconds slower |
 | Orders, payments, refunds | Work as always |
 | Emails | Wait in PostgreSQL, and are sent when Redis is back. After more than about 2.5 hours, it can take another hour |
+| Pushes | Sent when Redis is back, if they are at most 10 minutes late |
 | Late orders, admin alerts, cleanup | Wait until Redis is back |
 | Live updates | With one instance: work as always. With several: some don't arrive, and aren't sent later |
 
-Redis never holds the only copy of an order or a payment. If all its data is lost, the emails in the queue at that moment are lost too. The app checks every minute that its scheduled jobs are still there, and saves them again.
+Redis never holds the only copy of an order or a payment. If all its data is lost, the emails and pushes in the queue at that moment are lost too. The app checks every minute that its scheduled jobs are still there, and saves them again.
 
 ### Payments and refunds
 

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  devices,
   idempotencyKeys,
   orders,
   payments,
@@ -26,13 +27,14 @@ describe('Seed', () => {
     await import('../src/db/seed.js');
   };
 
-  it('empties the cache and the emails queue', async () => {
+  it('empties the cache and the queues that name ids', async () => {
     const redis = await openTestRedis();
     try {
       for (const key of [
         'menu:1',
         'menu:2',
         'bull:emails:1',
+        'bull:push:1',
         'bull:schedule:meta',
       ]) {
         await redis.set(key, 'x');
@@ -49,6 +51,9 @@ describe('Seed', () => {
 
   it('forgets everything old, and adds paid example orders', async () => {
     const userId = String(await addUser(db));
+    await db
+      .insert(devices)
+      .values({ userId: Number(userId), token: 'old-phone' });
     const now = new Date();
     const later = new Date(now.getTime() + 60_000);
     await db.insert(refreshTokens).values({
@@ -78,6 +83,7 @@ describe('Seed', () => {
     expect(await db.$count(users)).toBe(5);
     // Kept, this login would now belong to the new user 1: the admin.
     expect(await db.$count(refreshTokens)).toBe(0);
+    expect(await db.$count(devices)).toBe(0);
 
     // Kept, this key would give the new user 1 an order that is gone, and this
     // refund would take the money of the new payment 1.

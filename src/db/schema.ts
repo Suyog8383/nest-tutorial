@@ -213,6 +213,27 @@ export const payments = pgTable(
   ],
 );
 
+/** A phone or browser that gets pushes. */
+export const devices = pgTable(
+  'devices',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    /** Who is logged in on it now. */
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Its address at Firebase. Unique, so a device has one user. Secret. */
+    token: text().notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('devices_user_id_idx').on(t.userId)],
+);
+
 /**
  * One row per refresh token. A login and every token that replaces its first
  * one form a "family", so a stolen token can end the whole login.

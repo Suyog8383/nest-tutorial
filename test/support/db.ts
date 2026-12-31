@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
+  devices,
   dishes,
   idempotencyKeys,
   orderItems,
@@ -21,7 +22,7 @@ export function openTestDb() {
 
 export async function resetDb(db: NodePgDatabase): Promise<void> {
   await db.execute(
-    sql`truncate ${idempotencyKeys}, ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
+    sql`truncate ${devices}, ${idempotencyKeys}, ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
   );
   await emptyRedis();
 }

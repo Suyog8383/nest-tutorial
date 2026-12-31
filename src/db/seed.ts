@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { envSchema } from '../config/env.js';
 import type { User } from '../users/user.js';
 import {
+  devices,
   dishes,
   idempotencyKeys,
   orderItems,
@@ -60,7 +61,7 @@ async function seed(databaseUrl: string, redisUrl: string): Promise<void> {
     await db.transaction(async (tx) => {
       await tx.execute(
         // Ids start again from 1, so nothing that names an old id may stay.
-        sql`truncate ${idempotencyKeys}, ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
+        sql`truncate ${devices}, ${idempotencyKeys}, ${payments}, ${orderItems}, ${orders}, ${dishes}, ${restaurants}, ${refreshTokens}, ${users}, nest_outbox.messages, nest_outbox.dead_letters, nest_outbox.inbox restart identity`,
       );
 
       const [, owner1, owner2, customer] = await tx
@@ -129,8 +130,8 @@ async function seed(databaseUrl: string, redisUrl: string): Promise<void> {
       );
     });
 
-    // Cached menus and waiting emails name old ids too.
-    for (const pattern of ['menu:*', 'bull:emails:*']) {
+    // Cached menus, waiting emails and pushes name old ids too.
+    for (const pattern of ['menu:*', 'bull:emails:*', 'bull:push:*']) {
       const keys = await redis.keys(pattern);
       if (keys.length > 0) await redis.unlink(keys);
     }
