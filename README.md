@@ -1,8 +1,8 @@
 # Food delivery API
 
-The backend of a food delivery app, built with NestJS and PostgreSQL to learn backend development one phase at a time.
+The backend of a food delivery app, built with NestJS, PostgreSQL and Redis to learn backend development one phase at a time.
 
-**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
+**Done so far:** customers can browse approved restaurants and their menus (phase 1). People can sign up and log in, owners manage their own restaurants, and admins approve new ones (phase 2). Customers order, restaurants cook and drivers deliver (phase 3). Customers pay, and get their money back when an order is cancelled or rejected (phase 4). Menus come from a cache, late orders end by themselves, and customers and admins get emails (phase 5). Live updates and deployment come in later phases, described in the [design](docs/superpowers/specs/2026-12-28-food-delivery-design.md).
 
 ## First-time setup
 
@@ -24,7 +24,7 @@ Restart `npm run provider` each time you seed: order ids start again from 1, and
 
 If the app stops at startup, the error names the setting that is missing or wrong in `.env`.
 
-`npm run db:down` stops them. PostgreSQL and Redis keep their data.
+`npm run db:down` stops PostgreSQL, Redis and Mailpit. The first two keep their data.
 
 The payment settings in `.env`:
 
@@ -200,7 +200,20 @@ curl -X POST localhost:3000/deliveries/$ORDER/pick-up -H "Authorization: Bearer 
 curl -X POST localhost:3000/deliveries/$ORDER/deliver -H "Authorization: Bearer $DRIVER"
 ```
 
-The seed also adds one `paid`, one `accepted` and one `ready` order.
+The seed also adds one `paid`, one `accepted` and one `ready` order. If the app keeps running, the `paid` one is cancelled after 10 minutes, and the admin gets an email about the `ready` one after 30. `JOBS=off` prevents both.
+
+### When Redis is down
+
+The app starts and answers without Redis:
+
+| Part | Without Redis |
+|---|---|
+| Menus | Come from the database, about 0.2 seconds slower |
+| Orders, payments, refunds | Work as always |
+| Emails | Wait in PostgreSQL, and are sent when Redis is back |
+| Late orders, admin alerts, cleanup | Wait until Redis is back |
+
+Redis never holds the only copy of an order or a payment. If all its data is lost, the emails in the queue at that moment are lost too, and the scheduled jobs start again when the app restarts.
 
 ### Payments and refunds
 

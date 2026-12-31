@@ -27,6 +27,9 @@ export default defineConfig({
       // Not used: test apps keep their emails in memory.
       SMTP_URL: 'smtp://127.0.0.1:1',
       MAIL_FROM: 'Food Delivery <orders@example.com>',
+      // Tests send no telemetry, also when .env has the keys.
+      OBSERVE_APP_KEY: '',
+      OBSERVE_APP_SECRET: '',
     },
   },
 });
