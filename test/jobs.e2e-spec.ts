@@ -1,5 +1,3 @@
-import { connect, createServer } from 'node:net';
-import type { AddressInfo, Socket } from 'node:net';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import type { Queue } from 'bullmq';
@@ -12,6 +10,7 @@ import { RefundsService } from '../src/payments/refunds.service.js';
 import { LateOrdersService } from '../src/orders/late-orders.service.js';
 import { appWithSettings } from './support/app.js';
 import { openTestDb, resetDb } from './support/db.js';
+import { RedisProxy } from './support/redis-proxy.js';
 import { emptyRedis } from './support/redis.js';
 
 describe('Scheduled jobs', () => {
@@ -183,26 +182,18 @@ describe('Scheduled jobs', () => {
   });
 
   it('stops while Redis is connected but silent', async () => {
-    const sockets: Socket[] = [];
-    // Passes everything on to the real Redis, until we cut it.
-    const proxy = createServer((socket) => {
-      const real = connect(6380, '127.0.0.1');
-      sockets.push(socket, real);
-      socket.pipe(real).pipe(socket);
-    });
-    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
-    const { port } = proxy.address() as AddressInfo;
+    const redis = new RedisProxy();
+    await redis.start();
     try {
-      const app = await start({ REDIS_URL: `redis://127.0.0.1:${port}/1` });
+      const app = await start({ REDIS_URL: redis.url });
       await workersReady(queueOf(app), 1);
-      for (const socket of sockets) socket.unpipe();
+      redis.silence();
 
       const before = Date.now();
       await apps.pop()?.close();
       expect(Date.now() - before).toBeLessThan(2000);
     } finally {
-      for (const socket of sockets) socket.destroy();
-      proxy.close();
+      await redis.stop();
     }
   });
 

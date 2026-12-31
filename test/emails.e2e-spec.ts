@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { connect, createServer } from 'node:net';
-import type { AddressInfo, Socket } from 'node:net';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { MailConnectionError, MailSmtpError } from '@nestjs/mail';
@@ -27,6 +25,7 @@ import {
   resetDb,
 } from './support/db.js';
 import { mailboxOf } from './support/mail.js';
+import { RedisProxy } from './support/redis-proxy.js';
 
 describe('Emails', () => {
   const db = openTestDb();
@@ -227,28 +226,17 @@ describe('Emails', () => {
   });
 
   it('keeps the message in the outbox while Redis is down, and sends it later', async () => {
-    const sockets: Socket[] = [];
-    // Passes everything on to the real Redis, once it is "started".
-    const proxy = createServer((socket) => {
-      const real = connect(6380, '127.0.0.1');
-      sockets.push(socket, real);
-      socket.pipe(real).pipe(socket);
-    });
-    const listen = (port: number) =>
-      new Promise<void>((resolve) => proxy.listen(port, '127.0.0.1', resolve));
-    await listen(0);
-    const { port } = proxy.address() as AddressInfo;
-    await new Promise((resolve) => proxy.close(resolve));
-
-    const other = await appWithSettings({
-      REDIS_URL: `redis://127.0.0.1:${port}/1`,
-    });
+    const redis = new RedisProxy();
+    // Takes a port, and refuses connections until the next start.
+    await redis.start();
+    await redis.stop();
+    const other = await appWithSettings({ REDIS_URL: redis.url });
     try {
       await markPaid(await addOrderWith('pending_payment'));
       expect(await runRelay(other)).toMatchObject({ retried: 1 });
       expect(await waitingMessages()).toBe(1);
 
-      await listen(port);
+      await redis.start();
       await vi.waitFor(
         async () => {
           await db.execute(
@@ -264,8 +252,7 @@ describe('Emails', () => {
       expect(mailbox.mails).toHaveLength(1);
     } finally {
       await other.close();
-      for (const socket of sockets) socket.destroy();
-      proxy.close();
+      await redis.stop();
     }
   }, 10_000);
 
